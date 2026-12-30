@@ -57,3 +57,10 @@ See [multi-step UVM operations](spec/services.md) for command fields and an exam
 Set separate_rx_format to 1 and supply rx_bits, rx_divisor, rx_parity and rx_stops. TX retains the monitor settings. Both lines latch format at the falling start edge and expire independently. Each record carries data_bits, parity_mode, stop_count and ticks_per_bit. Unknown center samples are malformed. Break detection requires continuous low through the final stop sample. Coverage crosses direction with character format.
 
 Runtime qualification remains deferred.
+
+
+## Character-triggered replies
+
+Key by the received word including a ninth bit when configured. Each error-free character passing address filtering moves one matching policy to the transmit queue. Existing queued transmissions take precedence.
+
+See [response policy and reset behavior](spec/responder.md).

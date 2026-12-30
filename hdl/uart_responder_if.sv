@@ -2,6 +2,9 @@
 package uart_responder_pkg;
   timeunit 1ns; timeprecision 1ps;
   class packet;
+    longint unsigned ticket;
+    int unsigned epoch;
+    bit needs_reply;
     bit [63:0] address;
     bit [31:0] id,meta,code;
     bit write;
@@ -29,6 +32,21 @@ interface uart_responder_if  (
   mailbox #(packet) replies=new();
   bit blocking_reply=0;
   bit running=0;
+  typedef bit [63:0] policy_key_t;
+  packet by_key[policy_key_t][$];
+  function automatic void post_key(input policy_key_t k,input packet response);
+    packet snapshot;
+    if(response==null) $fatal(1,"Null response policy");
+    snapshot=new response;
+    by_key[k].push_back(snapshot);
+  endfunction
+  function automatic bit take_key(input policy_key_t k,output packet response);
+    if(!by_key.exists(k)) return 0;
+    response=by_key[k].pop_front();
+    if(!by_key[k].size()) by_key.delete(k);
+    return 1;
+  endfunction
+  bit flush_on_reset=0;
   int unsigned reset_epoch=0;
   task automatic next_reply(output packet p);
     if(blocking_reply) replies.get(p);
@@ -130,7 +148,12 @@ interface uart_responder_if  (
             if(drop_oldest && mirror.try_get(discarded)) void'(mirror.try_put(copy));
           end
         end
-        requests.put(q);
+        begin
+          packet response;
+          if(!q.code && !$isunknown(q.data[0]) && take_key(q.data[0],response))
+            replies.put(response);
+        end
+        notify_request(q);
         if(flow_control && rx_limit && requests.num()>=rx_limit) begin
           rts_n=1; do @(posedge clk); while(requests.num()>=rx_limit);
         end
@@ -187,6 +210,25 @@ interface uart_responder_if  (
       disable fork;
       idle();
       reset_epoch++;
+      if(flush_on_reset) discard_queued();
     end
   endtask
+
+  longint unsigned last_ticket=0;
+  task automatic notify_request(input packet q,input bit reactive=0);
+    packet snapshot;
+    last_ticket++;
+    q.ticket=last_ticket; q.epoch=reset_epoch;
+    q.needs_reply=reactive;
+    snapshot=new q;
+
+    requests.put(snapshot);
+  endtask
+  function automatic void discard_queued();
+    packet old;
+    by_key.delete();
+    while(requests.try_get(old)) begin end
+    while(replies.try_get(old)) begin end
+    while(mirror.try_get(old)) begin end
+  endfunction
 endinterface

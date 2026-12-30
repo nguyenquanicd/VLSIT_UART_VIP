@@ -13,8 +13,14 @@ class uart_responder extends uvm_component;
       `uvm_fatal("VIF","Missing uart_responder_if")
   endfunction
   task post(uart_responder_pkg::packet response);
-    vif.replies.put(response);
+    uart_responder_pkg::packet snapshot;
+    if(response==null) `uvm_fatal("REPLY","Null policy packet")
+    snapshot=new response;
+    vif.replies.put(snapshot);
   endtask
+  function void post_key(input bit [63:0] k,input uart_responder_pkg::packet response);
+    vif.post_key(k,response);
+  endfunction
   task run_phase(uvm_phase phase);
     uart_responder_pkg::packet p;
     fork
