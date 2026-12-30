@@ -55,5 +55,9 @@
     "framing_error",
     "break_seen"
   ],
-  "injection": "UNKNOWN_TX"
+  "injection": "UNKNOWN_TX",
+  "service_sequences": [
+    "uart_duplex_seq",
+    "uart_chain_seq"
+  ]
 }

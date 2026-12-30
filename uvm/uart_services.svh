@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: Apache-2.0
+// Commands execute in the active driver under its reset and timeout policy.
+virtual class uart_service_item extends uart_item;
+  function new(string name="uart_service_item");
+    super.new(name);
+    extended_mode=1;
+  endfunction
+  pure virtual task execute(virtual uart_if bus);
+endclass
+
+class uart_service_seq #(type CMD=uart_item) extends uvm_sequence #(uart_item);
+  typedef uart_service_seq #(CMD) self_t;
+  `uvm_object_param_utils(self_t)
+  CMD command;
+  function new(string name="uart_service_seq");
+    super.new(name);
+    command=CMD::type_id::create("command");
+  endfunction
+  virtual task body();
+    if(command==null) `uvm_fatal("SERVICE","Missing command")
+    start_item(command);
+    finish_item(command);
+  endtask
+endclass
+
+class uart_duplex_cmd extends uart_service_item;
+  `uvm_object_utils(uart_duplex_cmd)
+  int unsigned p_tx_ticks; // input
+  int unsigned p_tx_bits; // input
+  int unsigned p_tx_parity; // input
+  int unsigned p_tx_stops; // input
+  int unsigned p_break_length; // input
+  logic [31:0] p_outgoing[$]; // input
+  int unsigned p_rx_ticks; // input
+  int unsigned p_rx_bits; // input
+  int unsigned p_rx_parity; // input
+  int unsigned p_rx_stops; // input
+  int unsigned p_rx_count; // input
+  logic [31:0] p_incoming[$]; // output
+  logic [31:0] p_errors[$]; // output
+  int unsigned p_status; // output
+  function new(string name="uart_duplex_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_duplex_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_tx_ticks=src.p_tx_ticks;
+    p_tx_bits=src.p_tx_bits;
+    p_tx_parity=src.p_tx_parity;
+    p_tx_stops=src.p_tx_stops;
+    p_break_length=src.p_break_length;
+    p_outgoing=src.p_outgoing;
+    p_rx_ticks=src.p_rx_ticks;
+    p_rx_bits=src.p_rx_bits;
+    p_rx_parity=src.p_rx_parity;
+    p_rx_stops=src.p_rx_stops;
+    p_rx_count=src.p_rx_count;
+    p_incoming=src.p_incoming;
+    p_errors=src.p_errors;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_duplex_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_tx_ticks!==other.p_tx_ticks) return 0;
+    if(p_tx_bits!==other.p_tx_bits) return 0;
+    if(p_tx_parity!==other.p_tx_parity) return 0;
+    if(p_tx_stops!==other.p_tx_stops) return 0;
+    if(p_break_length!==other.p_break_length) return 0;
+    if(p_outgoing!==other.p_outgoing) return 0;
+    if(p_rx_ticks!==other.p_rx_ticks) return 0;
+    if(p_rx_bits!==other.p_rx_bits) return 0;
+    if(p_rx_parity!==other.p_rx_parity) return 0;
+    if(p_rx_stops!==other.p_rx_stops) return 0;
+    if(p_rx_count!==other.p_rx_count) return 0;
+    if(p_incoming!==other.p_incoming) return 0;
+    if(p_errors!==other.p_errors) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.duplex(p_tx_ticks,
+      p_tx_bits,
+      p_tx_parity,
+      p_tx_stops,
+      p_break_length,
+      p_outgoing,
+      p_rx_ticks,
+      p_rx_bits,
+      p_rx_parity,
+      p_rx_stops,
+      p_rx_count,
+      p_incoming,
+      p_errors,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_duplex_cmd) uart_duplex_seq;
+
+// Keep a dependent series on one sequencer. Results are independent copies.
+class uart_chain_seq extends uvm_sequence #(uart_item);
+  `uvm_object_utils(uart_chain_seq)
+  uart_item requests[$],results[$];
+  bit stop_on_error=1;
+  int first_error;
+  function new(string name="uart_chain_seq");
+    super.new(name);
+  endfunction
+  virtual function void prepare_step(int unsigned index_in_chain,uart_item q);
+  endfunction
+  virtual task body();
+    uart_item q;
+    first_error=-1;
+    results.delete();
+    foreach(requests[i]) if(requests[i]==null) `uvm_fatal("CHAIN","Null request")
+    if(!requests.size()) return;
+    lock();
+    foreach(requests[i]) begin
+      if(!$cast(q,requests[i].clone()) || q==null)
+        `uvm_fatal("CHAIN","Clone failed")
+      prepare_step(i,q);
+      start_item(q);
+      finish_item(q);
+      results.push_back(q);
+      if(q.completion!=uart_item::OK) begin
+        if(first_error<0) first_error=i;
+        if(stop_on_error || q.aborted) break;
+      end
+    end
+    unlock();
+  endtask
+endclass

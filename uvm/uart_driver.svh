@@ -8,6 +8,7 @@ class uart_driver extends uvm_driver #(uart_item);
   virtual function void post_drive(uart_item item);
   endfunction
   task run_phase(uvm_phase phase);
+    uart_service_item service;
     bit done,reset_seen;
     cfg.vif.idle();
     forever begin
@@ -28,7 +29,8 @@ class uart_driver extends uvm_driver #(uart_item);
                 cfg.vif.tx='x;
                 cfg.vif.tick();
                 cfg.vif.idle();
-              end else if(req.extended_mode)
+              end else if($cast(service,req)) service.execute(cfg.vif);
+              else if(req.extended_mode)
                 cfg.vif.transfer_block(req.opt_receive_en, req.opt_divisor, req.opt_bits_per_word, req.opt_parity, req.opt_stops, req.opt_break_bits,
                                        req.words,req.masks,req.responses,req.status);
               else cfg.vif.transfer(req.data, req.parity_en, req.odd, req.two_stop, req.divisor, req.result);

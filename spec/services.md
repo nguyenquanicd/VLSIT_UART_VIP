@@ -1,0 +1,35 @@
+# UART sequenced operations
+
+Both directions start concurrently. The optional break precedes TX only. Inspect p_incoming and p_errors in character order. Size the watchdog for the slower direction.
+
+## Example inside a UVM task
+
+```systemverilog
+uart_duplex_seq s = new();
+s.command.p_tx_ticks=16;
+s.command.p_rx_ticks=32;
+s.command.p_tx_bits=8;
+s.command.p_rx_bits=7;
+s.command.p_tx_parity=0;
+s.command.p_rx_parity=1;
+s.command.p_tx_stops=1;
+s.command.p_rx_stops=2;
+s.command.p_outgoing='{65,66};
+s.command.p_rx_count=2;
+s.start(agent.sequencer);
+```
+
+[Service commands](../uvm/uart_services.svh)
+
+| Sequence | Inputs | In/out | Outputs |
+|---|---|---|---|
+| uart_duplex_seq | p_tx_ticks, p_tx_bits, p_tx_parity, p_tx_stops, p_break_length, p_outgoing, p_rx_ticks, p_rx_bits, p_rx_parity, p_rx_stops, p_rx_count | — | p_incoming, p_errors, p_status |
+
+## Dependent operations
+
+Queue distinct uart_item instances or the corresponding command classes (replace the final _seq with _cmd) in uart_chain_seq.requests. The sequence locks the sequencer, clones each request and stores the completed copy in results. Override prepare_step to consume earlier results before sending the next request. first_error is zero based and defaults to −1. Set stop_on_error to zero to continue after a device error. Reset or watchdog abort always stops the chain.
+
+Each service uses the existing active driver's hooks and watchdog. Configure all arguments explicitly. Use command.completion and command.status first. Output and in/out arguments may be stale after cancellation. Inspect protocol fields for device outcomes. Sequencer ownership does not imply a continuous chip select or a bus lock.
+
+
+Runtime qualification remains deferred.

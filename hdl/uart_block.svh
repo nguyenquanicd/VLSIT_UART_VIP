@@ -43,3 +43,21 @@ task automatic transfer_block(
   end
   end
 endtask
+
+
+// Independent TX/RX formats. The enclosing driver's deadline bounds both branches.
+task automatic duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stops,break_length,
+    input logic [31:0] outgoing[$],input int unsigned rx_ticks,rx_bits,rx_parity,rx_stops,rx_count,
+    output logic [31:0] incoming[$],errors[$],output int unsigned status);
+  logic [31:0] tx_data[$],tx_flags[$],empty[$];
+  int unsigned tx_rc,rx_rc;
+  tx_data=outgoing; incoming.delete(); errors.delete(); status=1;
+  if(tx_ticks<2 || rx_ticks<2 || tx_bits<5 || tx_bits>9 || rx_bits<5 || rx_bits>9 ||
+     tx_parity>4 || rx_parity>4 || !(tx_stops inside {1,2}) || !(rx_stops inside {1,2})) return;
+  repeat(rx_count) incoming.push_back(0);
+  fork
+    transfer_block(0,tx_ticks,tx_bits,tx_parity,tx_stops,break_length,tx_data,empty,tx_flags,tx_rc);
+    transfer_block(1,rx_ticks,rx_bits,rx_parity,rx_stops,0,incoming,empty,errors,rx_rc);
+  join
+  status=rx_rc?rx_rc:tx_rc;
+endtask

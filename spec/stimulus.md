@@ -40,3 +40,8 @@ Observed fields include receive, parity_error, framing_error, break_seen. These 
 - [uvm/uart_monitor.svh](../uvm/uart_monitor.svh)
 - [uvm/uart_vip_pkg.sv](../uvm/uart_vip_pkg.sv)
 - [uvm/seq/uart_library.svh](../uvm/seq/uart_library.svh)
+
+
+## Sequenced operations
+
+See [multi-step UVM operations](services.md) for command fields and an example.

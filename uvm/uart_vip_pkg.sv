@@ -4,6 +4,7 @@ package uart_vip_pkg;
   `include "uvm_macros.svh"
   `include "uart_item.svh"
   `include "uart_cfg.svh"
+  `include "uart_services.svh"
   `include "uart_driver.svh"
   `include "uart_monitor.svh"
   `include "uart_coverage.svh"
