@@ -50,3 +50,7 @@ Implementation supplied without functional qualification.
 ## Software flow control
 
 See [XON and XOFF](software_flow.md) for uart_xon_duplex_seq, FIFO-driven controls, CTS interaction and monitor annotations.
+
+## Continuous reception
+
+See [continuous UART reception](continuous_rx.md) for persistent XON/XOFF state, timestamped readback and FIFO watermarks between calls.

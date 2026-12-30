@@ -29,10 +29,10 @@ Use the wiring in [hardware flow control](flow_control.md). This example assumes
 
 * Supply both RX and TX formats when sending. The service listens while sending even when p_rx_count is zero. RX-only operation uses an empty outgoing queue and a positive minimum receive count. The format rules match flow_duplex including half stops.
 * A valid XOFF pauses the next data character. A valid XON resumes it. Both appear in p_controls in arrival order. Other frames, including damaged control characters, appear in p_incoming with matching p_errors. The requested count excludes recognized controls. Extra data received during transmission or drain is retained.
-* Explicit controls at the head of p_outgoing may transmit during a software pause. They do not jump over earlier queued data. Set p_hardware_flow to also require active-low CTS for each character, including controls. RTS grants reception throughout the service.
+* Explicit controls at the head of p_outgoing may transmit during a software pause. They do not jump over earlier queued data. Set p_hardware_flow to also require active-low CTS for each character, including controls. RTS grants reception throughout the service unless continuous reception applies its FIFO watermarks.
 * p_wait_budget bounds each wait for transmit permission and separately bounds the final receive and drain interval. p_tail_ticks sets the minimum consecutive idle samples after transmission and receipt of the requested data. Choose a tail covering the peer response delay. The service finishes an already detected frame within the remaining budget. The driver watchdog must cover the entire operation.
 * p_sent includes outgoing control characters. p_paused_ticks counts data wait ticks under XOFF. Status values are 0 success, 1 invalid parameters, 2 character error, 3 permission timeout, 4 receive or drain timeout and 5 direct-task reset. The UVM driver can abort a service on reset or watchdog expiry.
-* xon_paused persists between calls until reset or a received XON. Only a running xon_duplex service listens for controls. Keep it active across a pause and resume. For independent sessions with an agreed idle state, clear xon_paused between calls.
+* xon_paused persists between calls until reset or a received XON. Enable continuous reception to listen between duplex calls. Without it, only the running duplex service listens. For independent sessions with an agreed idle state, clear xon_paused between calls.
 
 ## Responder
 
@@ -45,3 +45,7 @@ Valid incoming controls are published with meta bit 2 set. Bit 3 indicates XOFF.
 Set uart_cfg.monitor_xon before build and match xon and xoff to the two endpoints. uart_transfer.software_control marks a recognized control and stop_request distinguishes XOFF. paused_at_start reports the last observed software pause for the current direction at the start of a character. The monitor preserves control frames in its analysis stream. It tracks the link independently of the active service.
 
 Runtime qualification remains pending.
+
+## Continuous reception
+
+See [continuous UART reception](continuous_rx.md) for persistent XON/XOFF state, timestamped readback and FIFO watermarks between calls.

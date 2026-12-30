@@ -112,7 +112,7 @@ task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop
   logic [31:0] single_word[$],flags[$],unused[$];
   sent=0; tx_status=0; rx_status=0; status=1;
   incoming.delete(); errors.delete();
-  if((!outgoing.size() && !rx_count) ||
+  if(xon_capturing || (!outgoing.size() && !rx_count) ||
      (outgoing.size() && (!cts_budget || tx_ticks<2 || tx_bits<5 || tx_bits>9 ||
          tx_parity>4 || !(tx_stop_halves inside {2,3,4}) ||
          (tx_stop_halves==3 && tx_ticks%2))) ||
@@ -154,11 +154,113 @@ task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop
   status=tx_status?tx_status:rx_status;
 endtask
 
-// Software pause persists across adjacent service calls. Only valid
-// control frames received while the duplex service is listening affect it.
-bit xon_paused;
-always @(negedge rst_n) xon_paused=0;
-task automatic xon_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
+// Persistent reception is owned by the interface, independent of the
+// lifetime of a driver's transaction fork.
+typedef struct packed {
+  logic [31:0] value,errors;
+  bit control_word;
+  longint unsigned stamp;
+} xon_record_t;
+xon_record_t xon_fifo[$];
+bit xon_paused,xon_sampling;
+int unsigned listen_ticks,listen_bits,listen_parity,listen_stops;
+int unsigned listen_depth,listen_high,listen_low;
+byte unsigned listen_xon,listen_xoff;
+longint unsigned listen_epoch,xon_losses,xon_cycles;
+always @(posedge clk) xon_cycles<=xon_cycles+1;
+
+function automatic void update_xon_rts();
+  if(!xon_capturing || rst_n!==1) rts_n=1;
+  else if(xon_fifo.size()>=listen_high) rts_n=1;
+  else if(xon_fifo.size()<=listen_low) rts_n=0;
+endfunction
+
+function automatic void clear_xon_listener();
+  xon_capturing=0; xon_sampling=0; xon_paused=0;
+  listen_epoch++; xon_fifo.delete(); xon_losses=0; rts_n=1;
+endfunction
+always @(negedge rst_n) clear_xon_listener();
+
+initial forever begin : persistent_receiver
+  longint unsigned epoch;
+  bit need_idle;
+  wait(xon_capturing && rst_n===1);
+  epoch=listen_epoch; need_idle=0;
+  fork
+    begin
+      forever begin
+        bit started;
+        xon_record_t rec;
+        capture_flow_word(listen_ticks,listen_bits,listen_parity,listen_stops,'1,
+                          need_idle,xon_sampling,started,rec.value,rec.errors);
+        if(epoch!=listen_epoch || rst_n!==1) break;
+        if(!started) continue;
+        rec.stamp=xon_cycles;
+        rec.control_word=!rec.errors && (rec.value==listen_xon || rec.value==listen_xoff);
+        // Flow state advances even if no more history fits.
+        if(rec.control_word) xon_paused=rec.value==listen_xoff;
+        if(xon_fifo.size()<listen_depth) xon_fifo.push_back(rec);
+        else xon_losses++;
+        update_xon_rts();
+      end
+    end
+    wait(!xon_capturing || epoch!=listen_epoch || rst_n!==1);
+  join_any
+  disable fork;
+end
+
+task automatic start_xon_capture(input int unsigned rx_ticks,rx_bits,rx_parity,rx_stop_halves,
+    input byte unsigned xon,xoff,input int unsigned depth,high_mark,low_mark,
+    output int unsigned status);
+  status=1;
+  if(xon_capturing || rst_n!==1 || rx!==1 || !depth || !high_mark ||
+     high_mark>depth || low_mark>=high_mark || xon==xoff || (xon>>rx_bits) ||
+     (xoff>>rx_bits) || !(rx_bits inside {[5:9]}) || rx_ticks<2 || rx_parity>4 ||
+     !(rx_stop_halves inside {2,3,4}) ||
+     (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2))) return;
+  listen_ticks=rx_ticks; listen_bits=rx_bits; listen_parity=rx_parity;
+  listen_stops=rx_stop_halves; listen_xon=xon; listen_xoff=xoff;
+  listen_depth=depth; listen_high=high_mark; listen_low=low_mark;
+  listen_epoch++; xon_fifo.delete(); xon_losses=0;
+  xon_capturing=1; update_xon_rts(); status=0;
+endtask
+
+task automatic read_xon_capture(input int unsigned minimum,maximum,wait_budget,
+    output logic [31:0] values[$],flags[$],output longint unsigned stamps[$],
+    output longint unsigned lost,output bit paused,output int unsigned status);
+  int unsigned waited;
+  longint unsigned epoch;
+  values.delete(); flags.delete(); stamps.delete(); lost=0; paused=xon_paused; status=1;
+  if(!xon_capturing || minimum>listen_high || (maximum && minimum>maximum)) return;
+  epoch=listen_epoch; waited=0;
+  while(xon_fifo.size()<minimum && epoch==listen_epoch && waited<wait_budget) begin
+    tick(); waited++;
+  end
+  if(epoch!=listen_epoch || rst_n!==1) begin status=5; return; end
+  status=xon_fifo.size()<minimum?4:0;
+  while(xon_fifo.size() && (!maximum || values.size()<maximum)) begin
+    xon_record_t rec;
+    rec=xon_fifo.pop_front();
+    values.push_back(rec.value);
+    flags.push_back(rec.errors | (rec.control_word?32'h100:0));
+    stamps.push_back(rec.stamp);
+    if(rec.errors && !status) status=2;
+  end
+  lost=xon_losses; xon_losses=0; paused=xon_paused;
+  if(lost) status=6;
+  update_xon_rts();
+endtask
+
+task automatic stop_xon_capture(input bit discard,output int unsigned status);
+  status=1;
+  if(!xon_capturing) return;
+  if(!discard && (rx!==1 || xon_sampling || xon_fifo.size() || xon_losses)) begin
+    status=7; return;
+  end
+  clear_xon_listener(); status=0;
+endtask
+
+task automatic run_xon_window(input bit retain,input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
     input logic [31:0] outgoing[$],input int unsigned rx_ticks,rx_bits,rx_parity,
     rx_stop_halves,rx_count,wait_budget,tail_ticks,input bit hardware_flow,
     input byte unsigned xon,xoff,output logic [31:0] incoming[$],errors[$],controls[$],
@@ -176,18 +278,30 @@ task automatic xon_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_
   if((xon>>rx_bits) || (xoff>>rx_bits) ||
      (outgoing.size() && ((xon>>tx_bits) || (xoff>>tx_bits)))) return;
   foreach(outgoing[i]) if($isunknown(outgoing[i]) || (outgoing[i]>>tx_bits)) return;
-  tx=1; rts_n=0; status=0;
+  if(xon_capturing && (rx_ticks!=listen_ticks || rx_bits!=listen_bits ||
+     rx_parity!=listen_parity || rx_stop_halves!=listen_stops ||
+     xon!=listen_xon || xoff!=listen_xoff)) return;
+  tx=1; if(!xon_capturing) rts_n=0; status=0;
   fork begin
     fork
       begin
         forever begin
           logic [31:0] value,err;
           bit started;
-          capture_flow_word(rx_ticks,rx_bits,rx_parity,rx_stop_halves,'1,
-                            need_idle,sampling,started,value,err);
-          if(!started) continue;
+          if(retain) wait(1'b0);
+          if(xon_capturing) begin
+            xon_record_t rec;
+            wait(xon_fifo.size()!=0 || !xon_capturing);
+            if(!xon_capturing) break;
+            rec=xon_fifo.pop_front(); update_xon_rts();
+            value=rec.value; err=rec.errors;
+          end else begin
+            capture_flow_word(rx_ticks,rx_bits,rx_parity,rx_stop_halves,'1,
+                              need_idle,sampling,started,value,err);
+            if(!started) continue;
+          end
           if(!err && (value==xon || value==xoff)) begin
-            xon_paused=value==xoff;
+            if(!xon_capturing) xon_paused=value==xoff;
             controls.push_back(value);
           end else begin
             incoming.push_back(value); errors.push_back(err);
@@ -215,10 +329,10 @@ task automatic xon_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_
           sent++;
         end
         waited=0;
-        while(status!=3 && (incoming.size()<rx_count || quiet<tail_ticks || sampling)) begin
+        while(status!=3 && (incoming.size()<rx_count || quiet<tail_ticks || (!xon_capturing && sampling))) begin
           if(waited>=wait_budget) begin status=4; break; end
           tick(); waited++;
-          if(sampling || rx!==1 || incoming.size()<rx_count) quiet=0;
+          if(sampling || xon_sampling || rx!==1 || incoming.size()<rx_count) quiet=0;
           else quiet++;
         end
       end
@@ -227,5 +341,28 @@ task automatic xon_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_
     disable fork;
   end join
   if(rst_n!==1) begin status=5; xon_paused=0; end
-  tx=1; rts_n=1;
+  else if(xon_capturing && xon_losses && status inside {0,2}) status=6;
+  tx=1; if(!xon_capturing) rts_n=1;
+endtask
+
+task automatic xon_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
+    input logic [31:0] outgoing[$],input int unsigned rx_ticks,rx_bits,rx_parity,
+    rx_stop_halves,rx_count,wait_budget,tail_ticks,input bit hardware_flow,
+    input byte unsigned xon,xoff,output logic [31:0] incoming[$],errors[$],controls[$],
+    output int unsigned sent,paused_ticks,status);
+  run_xon_window(0,tx_ticks,tx_bits,tx_parity,tx_stop_halves,outgoing,
+                 rx_ticks,rx_bits,rx_parity,rx_stop_halves,rx_count,wait_budget,
+                 tail_ticks,hardware_flow,xon,xoff,incoming,errors,controls,sent,paused_ticks,status);
+endtask
+
+// TX-only command for a running receiver. It never consumes the RX queue.
+task automatic send_xon_capture(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
+    input logic [31:0] outgoing[$],input int unsigned wait_budget,input bit hardware_flow,
+    output int unsigned sent,paused_ticks,status);
+  logic [31:0] incoming[$],errors[$],controls[$];
+  sent=0; paused_ticks=0; status=1;
+  if(!xon_capturing) return;
+  run_xon_window(1,tx_ticks,tx_bits,tx_parity,tx_stop_halves,outgoing,
+                 listen_ticks,listen_bits,listen_parity,listen_stops,0,wait_budget,
+                 0,hardware_flow,listen_xon,listen_xoff,incoming,errors,controls,sent,paused_ticks,status);
 endtask

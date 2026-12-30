@@ -60,7 +60,11 @@
     "uart_duplex_seq",
     "uart_chain_seq",
     "uart_flow_duplex_seq",
-    "uart_xon_duplex_seq"
+    "uart_xon_duplex_seq",
+    "uart_start_xon_capture_seq",
+    "uart_send_xon_capture_seq",
+    "uart_read_xon_capture_seq",
+    "uart_stop_xon_capture_seq"
   ],
   "monitor_extension": "Independent TX and RX decoding",
   "responder_api": "post_key",

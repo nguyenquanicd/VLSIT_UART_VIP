@@ -331,3 +331,211 @@ class uart_xon_duplex_cmd extends uart_service_item;
   endtask
 endclass
 typedef uart_service_seq #(uart_xon_duplex_cmd) uart_xon_duplex_seq;
+
+class uart_start_xon_capture_cmd extends uart_service_item;
+  `uvm_object_utils(uart_start_xon_capture_cmd)
+  int unsigned p_rx_ticks; // input
+  int unsigned p_rx_bits; // input
+  int unsigned p_rx_parity; // input
+  int unsigned p_rx_stop_halves; // input
+  byte unsigned p_xon=8'h11; // input
+  byte unsigned p_xoff=8'h13; // input
+  int unsigned p_depth; // input
+  int unsigned p_high_mark; // input
+  int unsigned p_low_mark; // input
+  int unsigned p_status; // output
+  function new(string name="uart_start_xon_capture_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_start_xon_capture_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_rx_ticks=src.p_rx_ticks;
+    p_rx_bits=src.p_rx_bits;
+    p_rx_parity=src.p_rx_parity;
+    p_rx_stop_halves=src.p_rx_stop_halves;
+    p_xon=src.p_xon;
+    p_xoff=src.p_xoff;
+    p_depth=src.p_depth;
+    p_high_mark=src.p_high_mark;
+    p_low_mark=src.p_low_mark;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_start_xon_capture_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_rx_ticks!==other.p_rx_ticks) return 0;
+    if(p_rx_bits!==other.p_rx_bits) return 0;
+    if(p_rx_parity!==other.p_rx_parity) return 0;
+    if(p_rx_stop_halves!==other.p_rx_stop_halves) return 0;
+    if(p_xon!==other.p_xon) return 0;
+    if(p_xoff!==other.p_xoff) return 0;
+    if(p_depth!==other.p_depth) return 0;
+    if(p_high_mark!==other.p_high_mark) return 0;
+    if(p_low_mark!==other.p_low_mark) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.start_xon_capture(p_rx_ticks,
+      p_rx_bits,
+      p_rx_parity,
+      p_rx_stop_halves,
+      p_xon,
+      p_xoff,
+      p_depth,
+      p_high_mark,
+      p_low_mark,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_start_xon_capture_cmd) uart_start_xon_capture_seq;
+
+class uart_read_xon_capture_cmd extends uart_service_item;
+  `uvm_object_utils(uart_read_xon_capture_cmd)
+  int unsigned p_minimum; // input
+  int unsigned p_maximum; // input
+  int unsigned p_wait_budget; // input
+  logic [31:0] p_values[$]; // output
+  logic [31:0] p_flags[$]; // output
+  longint unsigned p_stamps[$]; // output
+  longint unsigned p_lost; // output
+  bit p_paused; // output
+  int unsigned p_status; // output
+  function new(string name="uart_read_xon_capture_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_read_xon_capture_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_minimum=src.p_minimum;
+    p_maximum=src.p_maximum;
+    p_wait_budget=src.p_wait_budget;
+    p_values=src.p_values;
+    p_flags=src.p_flags;
+    p_stamps=src.p_stamps;
+    p_lost=src.p_lost;
+    p_paused=src.p_paused;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_read_xon_capture_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_minimum!==other.p_minimum) return 0;
+    if(p_maximum!==other.p_maximum) return 0;
+    if(p_wait_budget!==other.p_wait_budget) return 0;
+    if(p_values!==other.p_values) return 0;
+    if(p_flags!==other.p_flags) return 0;
+    if(p_stamps!==other.p_stamps) return 0;
+    if(p_lost!==other.p_lost) return 0;
+    if(p_paused!==other.p_paused) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.read_xon_capture(p_minimum,
+      p_maximum,
+      p_wait_budget,
+      p_values,
+      p_flags,
+      p_stamps,
+      p_lost,
+      p_paused,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_read_xon_capture_cmd) uart_read_xon_capture_seq;
+
+class uart_stop_xon_capture_cmd extends uart_service_item;
+  `uvm_object_utils(uart_stop_xon_capture_cmd)
+  bit p_discard; // input
+  int unsigned p_status; // output
+  function new(string name="uart_stop_xon_capture_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_stop_xon_capture_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_discard=src.p_discard;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_stop_xon_capture_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_discard!==other.p_discard) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.stop_xon_capture(p_discard,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_stop_xon_capture_cmd) uart_stop_xon_capture_seq;
+
+class uart_send_xon_capture_cmd extends uart_service_item;
+  `uvm_object_utils(uart_send_xon_capture_cmd)
+  int unsigned p_tx_ticks; // input
+  int unsigned p_tx_bits; // input
+  int unsigned p_tx_parity; // input
+  int unsigned p_tx_stop_halves; // input
+  logic [31:0] p_outgoing[$]; // input
+  int unsigned p_wait_budget; // input
+  bit p_hardware_flow; // input
+  int unsigned p_sent; // output
+  int unsigned p_paused_ticks; // output
+  int unsigned p_status; // output
+  function new(string name="uart_send_xon_capture_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_send_xon_capture_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_tx_ticks=src.p_tx_ticks;
+    p_tx_bits=src.p_tx_bits;
+    p_tx_parity=src.p_tx_parity;
+    p_tx_stop_halves=src.p_tx_stop_halves;
+    p_outgoing=src.p_outgoing;
+    p_wait_budget=src.p_wait_budget;
+    p_hardware_flow=src.p_hardware_flow;
+    p_sent=src.p_sent;
+    p_paused_ticks=src.p_paused_ticks;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_send_xon_capture_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_tx_ticks!==other.p_tx_ticks) return 0;
+    if(p_tx_bits!==other.p_tx_bits) return 0;
+    if(p_tx_parity!==other.p_tx_parity) return 0;
+    if(p_tx_stop_halves!==other.p_tx_stop_halves) return 0;
+    if(p_outgoing!==other.p_outgoing) return 0;
+    if(p_wait_budget!==other.p_wait_budget) return 0;
+    if(p_hardware_flow!==other.p_hardware_flow) return 0;
+    if(p_sent!==other.p_sent) return 0;
+    if(p_paused_ticks!==other.p_paused_ticks) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.send_xon_capture(p_tx_ticks,
+      p_tx_bits,
+      p_tx_parity,
+      p_tx_stop_halves,
+      p_outgoing,
+      p_wait_budget,
+      p_hardware_flow,
+      p_sent,
+      p_paused_ticks,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_send_xon_capture_cmd) uart_send_xon_capture_seq;

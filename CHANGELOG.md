@@ -72,3 +72,7 @@ See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](s
 ## Software flow control
 
 See [XON and XOFF](spec/software_flow.md) for uart_xon_duplex_seq, FIFO-driven controls, CTS interaction and monitor annotations.
+
+## Continuous reception
+
+See [continuous UART reception](spec/continuous_rx.md) for persistent XON/XOFF state, timestamped readback and FIFO watermarks between calls.
