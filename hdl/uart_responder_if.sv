@@ -39,6 +39,12 @@ interface uart_responder_if  (
   bit flow_control,autobaud,mirror_enable;
   bit [31:0] training_word='h55;
   mailbox #(packet) mirror=new(256);
+  realtime max_training_ns=0;
+  int unsigned training_timeouts=0;
+  function automatic void mirror_depth(int unsigned depth);
+    if(mirror.num()!=0 || running) $fatal(1,"Configure an empty mirror before serve");
+    mirror=new(depth);
+  endfunction
   int unsigned mirror_drops=0,tx_bits=0,tx_parity=0,tx_stops=1;
   realtime tx_period_ns=0;
   int unsigned bits_per_word=8, parity=0, stops=1;
@@ -64,10 +70,24 @@ interface uart_responder_if  (
           int zeros;
           zeros=0;
           while(zeros<bits_per_word && !training_word[zeros]) zeros++;
-          if(zeros==bits_per_word || bits_per_word>32) $fatal(1,"Bad autobaud pattern");
-          @(negedge tx); t=$realtime; @(posedge tx);
+          if(!bits_per_word || bits_per_word>32 || !stops) $fatal(1,"Bad UART format");
+          // An all-zero character rises at parity (if high) or the first stop.
+          if(zeros==bits_per_word && parity && !parity_bit(training_word)) zeros++;
+          @(negedge tx); t=$realtime;
+          if(max_training_ns>0) begin
+            bit rose;
+            rose=0;
+            fork begin
+              fork
+                begin @(posedge tx); rose=1; end
+                #(max_training_ns);
+              join_any
+              disable fork;
+            end join
+            if(!rose) begin training_timeouts++; wait(tx===1); continue; end
+          end else @(posedge tx);
           period_ns=($realtime-t)/(zeros+1);
-          #(period_ns*(bits_per_word-zeros+(parity!=0)+stops-0.5)); autobaud=0;
+          #(period_ns*(bits_per_word+(parity!=0)+stops-zeros-0.5)); autobaud=0;
         end
         @(negedge tx); #(period_ns/2);
         if(tx!==0) continue;

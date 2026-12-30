@@ -20,3 +20,8 @@ Concurrent receive and transmit with independent flow control. See [integration 
 ## Pattern autobaud, independent TX format and receive mirror
 
 See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.
+
+
+## Zero-pattern training, break recovery and configurable mirror capacity
+
+See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.

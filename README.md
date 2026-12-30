@@ -26,7 +26,7 @@ UART peer with sync-byte autobaud, fractional timing, active-low CTS/RTS and fra
 
 The responder captures characters while processing the queued reply stream. Configure idle-high TX and RX and a 0x55 training character for autobaud.
 
-**Current limits** — Training needs a rising edge in the data field. Mirror depth is 256. Configure time in ns.
+**Current limits** — The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.
 
 
 ## Extended profile
@@ -37,3 +37,8 @@ The responder captures characters while processing the queued reply stream. Conf
 ## Pattern autobaud, independent TX format and receive mirror
 
 See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.
+
+
+## Zero-pattern training, break recovery and configurable mirror capacity
+
+See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.

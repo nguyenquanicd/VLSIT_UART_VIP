@@ -22,7 +22,7 @@ Configure period_ns or enable autobaud. Match the block API parity encodings. Th
 
 ## Limits
 
-Training needs a rising edge in the data field. Mirror depth is 256. Configure time in ns. See [extension API](extensions.md) for details. No qualification results.
+The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
@@ -39,3 +39,8 @@ Use standalone interface tasks only with the corresponding driver quiescent, res
 ## Pattern autobaud, independent TX format and receive mirror
 
 See the [profile API and configuration](profiles.md). Runtime qualification is deferred.
+
+
+## Zero-pattern training, break recovery and configurable mirror capacity
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.

@@ -6,7 +6,7 @@ Set training_word before enabling autobaud. The first low run covers start and t
 
 ## Integration
 
-Training needs a rising edge in the data field. Mirror depth is 256. Configure time in ns.
+The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.
 
 Use sim/uart_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
 
@@ -19,3 +19,8 @@ See [earlier extensions](extensions.md), [responder](responder.md) and [transfer
 ## Status
 
 Design reference — Asynchronous UART project profile. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.
+
+
+## Zero-pattern training, break recovery and configurable mirror capacity
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.

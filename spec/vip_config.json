@@ -3,7 +3,7 @@
   "tag": "uart",
   "protocol": "UART",
   "scope": "5\u20139 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break",
-  "deferred": "Training needs a rising edge in the data field. Mirror depth is 256. Configure time in ns.",
+  "deferred": "The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.",
   "outputs": {
     "tx": 1
   },
@@ -33,5 +33,6 @@
   "responder": "UART peer with sync-byte autobaud, fractional timing, active-low CTS/RTS and framing status",
   "role_extension": "Flow-controlled UART reply with fractional timing and autobaud",
   "extensions": "Concurrent receive and transmit with independent flow control",
-  "profile": "Pattern autobaud, independent TX format and receive mirror"
+  "profile": "Pattern autobaud, independent TX format and receive mirror",
+  "advanced_modes": "Zero-pattern training, break recovery and configurable mirror capacity"
 }

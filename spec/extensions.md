@@ -6,7 +6,7 @@ The peer runs separate workers. Post transmit characters to replies at any time,
 
 ## Integration limits
 
-Training needs a rising edge in the data field. Mirror depth is 256. Configure time in ns.
+The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.
 
 Use the updated sim/uart_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
 
@@ -24,3 +24,8 @@ Design reference — Asynchronous UART project profile. Development source only.
 ## Pattern autobaud, independent TX format and receive mirror
 
 See the [profile API and configuration](profiles.md). Runtime qualification is deferred.
+
+
+## Zero-pattern training, break recovery and configurable mirror capacity
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
