@@ -37,5 +37,7 @@
   "advanced_modes": "Zero-pattern training, break recovery and configurable mirror capacity",
   "combinations": "Concurrent UART break, CTS timeout and mirror overflow handling",
   "peer_features": "Address-mark filtering and fractional stop intervals",
-  "peer_constraints": "Use matching character formats at both ends and allow break duration in stuck-low deadlines."
+  "peer_constraints": "Use matching character formats at both ends and allow break duration in stuck-low deadlines.",
+  "decoder": "Independent TX and RX characters",
+  "decoder_config": "Set monitor_divisor in reference clocks, monitor_bits, monitor_stops and monitor_parity (0 none, 1 even, 2 odd, 3 mark, 4 space). The default is 16 ticks, 8N1."
 }

@@ -1,15 +1,22 @@
+// item_done releases the completed, reset-aborted or timed-out request.
 class uart_driver extends uvm_driver #(uart_item);
   `uvm_component_utils(uart_driver)
   uart_cfg cfg;
   function new(string name,uvm_component parent); super.new(name,parent); endfunction
+  virtual function void pre_drive(uart_item item);
+  endfunction
+  virtual function void post_drive(uart_item item);
+  endfunction
   task run_phase(uvm_phase phase);
-    bit done;
+    bit done,reset_seen;
     cfg.vif.idle();
     forever begin
       seq_item_port.get_next_item(req);
-      done=0;
+      done=0; reset_seen=0; req.started=$time; req.aborted=0;
+      req.result='0;
       req.status=0;
       req.responses.delete();
+      pre_drive(req);
       fork
         begin
           do cfg.vif.tick(); while(cfg.vif.rst_n!==1);
@@ -21,19 +28,23 @@ class uart_driver extends uvm_driver #(uart_item);
               else cfg.vif.transfer(req.data, req.parity_en, req.odd, req.two_stop, req.divisor, req.result);
               done=1;
             end
-            wait(cfg.vif.rst_n!==1);
+            begin wait(cfg.vif.rst_n!==1); reset_seen=1; end
           join_any
           disable fork;
         end
         repeat(cfg.max_cycles) cfg.vif.sample_edge();
       join_any
       disable fork;
+      req.finished=$time;
       req.aborted=!done;
+      if(!done) req.completion=reset_seen?uart_item::ABORTED_BY_RESET:uart_item::TIMEOUT;
+      else req.completion=req.status?uart_item::ERROR:uart_item::OK;
       if(!done) begin
         req.status=4;
         cfg.vif.idle();
-        `uvm_error("ABORT","Reset or timeout during request")
+        if(!reset_seen) `uvm_error("TIMEOUT","Transaction watchdog expired")
       end
+      post_drive(req);
       seq_item_port.item_done();
     end
   endtask
