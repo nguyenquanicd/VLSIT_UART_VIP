@@ -15,3 +15,8 @@ UART peer with sync-byte autobaud, fractional timing, active-low CTS/RTS and fra
 ## Unreleased extended profile
 
 Concurrent receive and transmit with independent flow control. See [integration notes](spec/extensions.md).
+
+
+## Pattern autobaud, independent TX format and receive mirror
+
+See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.

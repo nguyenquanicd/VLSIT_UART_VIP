@@ -24,9 +24,14 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 Flow-controlled UART reply with fractional timing and autobaud. The responder captures characters while processing the queued reply stream. Configure idle-high TX and RX and a 0x55 training character for autobaud.
 
-Autobaud training uses a 0x55 byte. Configure a shared character format and time units. In UVM the analysis port consumes the receive queue. See [responder usage](responder.md).
+Training needs a rising edge in the data field. Mirror depth is 256. Configure time in ns. See [responder usage](responder.md).
 
 
 ## Extended profile
 
 [Concurrent receive and transmit with independent flow control](extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.
+
+
+## Pattern autobaud, independent TX format and receive mirror
+
+See the [profile API and configuration](profiles.md). Runtime qualification is deferred.

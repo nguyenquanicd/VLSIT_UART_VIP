@@ -6,7 +6,7 @@ The peer runs separate workers. Post transmit characters to replies at any time,
 
 ## Integration limits
 
-Autobaud training uses a 0x55 byte. Configure a shared character format and time units. In UVM the analysis port consumes the receive queue.
+Training needs a rising edge in the data field. Mirror depth is 256. Configure time in ns.
 
 Use the updated sim/uart_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
 
@@ -19,3 +19,8 @@ Use the updated sim/uart_vip.f from the repository root with UVM compiled first.
 ## Reference and evidence
 
 Design reference — Asynchronous UART project profile. Development source only. Simulation, conformance, coverage, mutation and independent RTL qualification are NOT_RUN. Never substitute these stimulus utilities for a separately sourced RTL DUT.
+
+
+## Pattern autobaud, independent TX format and receive mirror
+
+See the [profile API and configuration](profiles.md). Runtime qualification is deferred.

@@ -36,7 +36,11 @@ interface uart_responder_if  (
   endtask
 
   int unsigned rx_limit=16;
-  bit flow_control,autobaud;
+  bit flow_control,autobaud,mirror_enable;
+  bit [31:0] training_word='h55;
+  mailbox #(packet) mirror=new(256);
+  int unsigned mirror_drops=0,tx_bits=0,tx_parity=0,tx_stops=1;
+  realtime tx_period_ns=0;
   int unsigned bits_per_word=8, parity=0, stops=1;
   realtime period_ns=8680.55556;
   function automatic logic parity_bit(input logic [31:0] x);
@@ -57,8 +61,13 @@ interface uart_responder_if  (
         rts_n=0;
         if(autobaud) begin
           realtime t;
+          int zeros;
+          zeros=0;
+          while(zeros<bits_per_word && !training_word[zeros]) zeros++;
+          if(zeros==bits_per_word || bits_per_word>32) $fatal(1,"Bad autobaud pattern");
           @(negedge tx); t=$realtime; @(posedge tx);
-          period_ns=$realtime-t; #(period_ns*8.5); autobaud=0;
+          period_ns=($realtime-t)/(zeros+1);
+          #(period_ns*(bits_per_word-zeros+(parity!=0)+stops-0.5)); autobaud=0;
         end
         @(negedge tx); #(period_ns/2);
         if(tx!==0) continue;
@@ -66,7 +75,13 @@ interface uart_responder_if  (
         for(int i=0;i<bits_per_word;i++) begin #(period_ns); v[i]=tx; end
         if(parity) begin #(period_ns); q.code[0]=tx!==parity_bit(v); end
         repeat(stops) begin #(period_ns); if(tx!==1) q.code[1]=1; end
-        q.data.push_back(v); requests.put(q);
+        q.data.push_back(v);
+        if(mirror_enable) begin
+          packet copy;
+          copy=new q;
+          if(!mirror.try_put(copy)) mirror_drops++;
+        end
+        requests.put(q);
         if(flow_control && rx_limit && requests.num()>=rx_limit) begin
           rts_n=1; do @(posedge clk); while(requests.num()>=rx_limit);
         end
@@ -76,10 +91,18 @@ interface uart_responder_if  (
         replies.get(r); repeat(r.delay_cycles) @(posedge clk);
         foreach(r.data[i]) begin
           if(flow_control) wait(cts_n===0);
-          rx=0; #(period_ns);
-          for(int j=0;j<bits_per_word;j++) begin rx=r.data[i][j]; #(period_ns); end
-          if(parity) begin rx=parity_bit(r.data[i]); #(period_ns); end
-          rx=1; repeat(stops) #(period_ns);
+          begin
+            int width,mode;
+            realtime delay_ns;
+            logic check_bit;
+            width=tx_bits?tx_bits:bits_per_word; mode=tx_bits?tx_parity:parity;
+            delay_ns=tx_period_ns>0?tx_period_ns:period_ns;
+            if(width<1 || width>32) $fatal(1,"UART width");
+            rx=0; #(delay_ns); check_bit=0;
+            for(int j=0;j<width;j++) begin rx=r.data[i][j]; check_bit^=rx; #(delay_ns); end
+            if(mode) begin rx=mode==1?check_bit:mode==2?!check_bit:mode==3; #(delay_ns); end
+            rx=1; repeat(tx_bits?tx_stops:stops) #(delay_ns);
+          end
         end
       end
     join

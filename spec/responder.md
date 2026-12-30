@@ -22,7 +22,7 @@ Configure period_ns or enable autobaud. Match the block API parity encodings. Th
 
 ## Limits
 
-Autobaud training uses a 0x55 byte. Configure a shared character format and time units. In UVM the analysis port consumes the receive queue. See [extension API](extensions.md) for details. No qualification results.
+Training needs a rising edge in the data field. Mirror depth is 256. Configure time in ns. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
@@ -34,3 +34,8 @@ Use standalone interface tasks only with the corresponding driver quiescent, res
 ## Extended profile
 
 [Concurrent receive and transmit with independent flow control](extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.
+
+
+## Pattern autobaud, independent TX format and receive mirror
+
+See the [profile API and configuration](profiles.md). Runtime qualification is deferred.
