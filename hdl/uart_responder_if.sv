@@ -35,6 +35,7 @@ interface uart_responder_if  (
     else if(!replies.try_get(p)) p=new();
   endtask
 
+  int unsigned rx_limit=16;
   bit flow_control,autobaud;
   int unsigned bits_per_word=8, parity=0, stops=1;
   realtime period_ns=8680.55556;
@@ -50,32 +51,38 @@ interface uart_responder_if  (
   endtask
 
   task automatic respond();
-    packet q,r;
-    rts_n=0;
-    if(autobaud) begin
-      realtime start_time;
-      @(negedge tx); start_time=$realtime; @(posedge tx);
-      period_ns=$realtime-start_time;
-      #(period_ns*8.5); autobaud=0;
-    end
-    @(negedge tx); #(period_ns/2);
-    if(tx===0) begin
-      logic [31:0] v;
-      v=0; q=new();
-      for(int i=0;i<bits_per_word;i++) begin #(period_ns); v[i]=tx; end
-      if(parity) begin #(period_ns); q.code[0]=tx!==parity_bit(v); end
-      repeat(stops) begin #(period_ns); if(tx!==1) q.code[1]=1; end
-      q.data.push_back(v); requests.put(q);
-      if(flow_control) rts_n=1;
-      next_reply(r); repeat(r.delay_cycles) @(posedge clk);
-      foreach(r.data[i]) begin
-        if(flow_control) wait(cts_n===0);
-        rx=0; #(period_ns);
-        for(int j=0;j<bits_per_word;j++) begin rx=r.data[i][j]; #(period_ns); end
-        if(parity) begin rx=parity_bit(r.data[i]); #(period_ns); end
-        rx=1; repeat(stops) #(period_ns);
+    fork
+      forever begin
+        packet q; logic [31:0] v;
+        rts_n=0;
+        if(autobaud) begin
+          realtime t;
+          @(negedge tx); t=$realtime; @(posedge tx);
+          period_ns=$realtime-t; #(period_ns*8.5); autobaud=0;
+        end
+        @(negedge tx); #(period_ns/2);
+        if(tx!==0) continue;
+        q=new(); v=0;
+        for(int i=0;i<bits_per_word;i++) begin #(period_ns); v[i]=tx; end
+        if(parity) begin #(period_ns); q.code[0]=tx!==parity_bit(v); end
+        repeat(stops) begin #(period_ns); if(tx!==1) q.code[1]=1; end
+        q.data.push_back(v); requests.put(q);
+        if(flow_control && rx_limit && requests.num()>=rx_limit) begin
+          rts_n=1; do @(posedge clk); while(requests.num()>=rx_limit);
+        end
       end
-    end
+      forever begin
+        packet r;
+        replies.get(r); repeat(r.delay_cycles) @(posedge clk);
+        foreach(r.data[i]) begin
+          if(flow_control) wait(cts_n===0);
+          rx=0; #(period_ns);
+          for(int j=0;j<bits_per_word;j++) begin rx=r.data[i][j]; #(period_ns); end
+          if(parity) begin rx=parity_bit(r.data[i]); #(period_ns); end
+          rx=1; repeat(stops) #(period_ns);
+        end
+      end
+    join
   endtask
 
   task automatic serve();

@@ -3,7 +3,7 @@
   "tag": "uart",
   "protocol": "UART",
   "scope": "5\u20139 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break",
-  "deferred": "No simultaneous receive while the responder is transmitting.",
+  "deferred": "Autobaud training uses a 0x55 byte. Configure a shared character format and time units. In UVM the analysis port consumes the receive queue.",
   "outputs": {
     "tx": 1
   },
@@ -31,5 +31,6 @@
     "opt_break_bits": "0"
   },
   "responder": "UART peer with sync-byte autobaud, fractional timing, active-low CTS/RTS and framing status",
-  "role_extension": "Flow-controlled UART reply with fractional timing and autobaud"
+  "role_extension": "Flow-controlled UART reply with fractional timing and autobaud",
+  "extensions": "Concurrent receive and transmit with independent flow control"
 }

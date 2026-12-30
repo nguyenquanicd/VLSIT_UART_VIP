@@ -10,3 +10,8 @@ Initial unverified initiator and pin monitor preview.
 ## Responder extension
 
 UART peer with sync-byte autobaud, fractional timing, active-low CTS/RTS and framing status. [Integration and limitations](spec/responder.md). Verification deferred.
+
+
+## Unreleased extended profile
+
+Concurrent receive and transmit with independent flow control. See [integration notes](spec/extensions.md).

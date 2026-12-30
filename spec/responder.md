@@ -18,15 +18,19 @@ Declare peer as uart_vip_pkg::uart_responder. The enclosing test owns phase obje
 
 Use uart_responder_pkg::packet for exchanges. The fields data, mask and side are 32-bit queues. Transfer ownership after posting. The default next_reply policy consumes a preloaded bus.replies entry or returns an empty zero-delay packet. Set blocking_reply only when a policy is ready to supply packets before their deadline. Missing data reads as zero. A reset cancels the in-flight task. Queue contents persist across reset so the testbench must remove stale policy entries before deassertion.
 
-Configure period_ns or enable autobaud. Match the block API parity encodings. The peer serializes receive and reply phases.
+Configure period_ns or enable autobaud. Match the block API parity encodings. The peer receives and transmits concurrently.
 
 ## Limits
 
-Autobaud requires a 0x55 training byte. No modem signaling beyond RTS/CTS. This source has no qualification evidence. It is stimulus and observation infrastructure. An external independent RTL implementation remains necessary for qualification.
-
+Autobaud training uses a 0x55 byte. Configure a shared character format and time units. In UVM the analysis port consumes the receive queue. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
-The responder captures a character and serializes its reply. Configure idle-high TX and RX and a 0x55 training character for autobaud.
+The responder captures characters while processing the queued reply stream. Configure idle-high TX and RX and a 0x55 training character for autobaud.
 
 Use standalone interface tasks only with the corresponding driver quiescent, reset released and an external timeout. Do not run a second service loop on the same pins.
+
+
+## Extended profile
+
+[Concurrent receive and transmit with independent flow control](extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.

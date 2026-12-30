@@ -24,6 +24,11 @@ The preview configuration documents the source interface. It has not been approv
 UART peer with sync-byte autobaud, fractional timing, active-low CTS/RTS and framing status. [Integration and limitations](spec/responder.md). Verification deferred.
 
 
-The responder captures a character and serializes its reply. Configure idle-high TX and RX and a 0x55 training character for autobaud.
+The responder captures characters while processing the queued reply stream. Configure idle-high TX and RX and a 0x55 training character for autobaud.
 
-**Current limits** — No simultaneous receive while the responder is transmitting.
+**Current limits** — Autobaud training uses a 0x55 byte. Configure a shared character format and time units. In UVM the analysis port consumes the receive queue.
+
+
+## Extended profile
+
+[Concurrent receive and transmit with independent flow control](spec/extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.
