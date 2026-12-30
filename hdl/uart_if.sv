@@ -31,4 +31,5 @@ interface uart_if(input logic clk, rst_n);
     input rst_n, tx, rx;
   endclocking
   uart_checker u_checker (.*);
+  `include "uart_block.svh"
 endinterface

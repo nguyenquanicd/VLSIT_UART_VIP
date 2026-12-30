@@ -2,8 +2,8 @@
   "id": "005",
   "tag": "uart",
   "protocol": "UART",
-  "scope": "8N1 transmitter, LSB first, optional parity and second stop bit",
-  "deferred": "Receiver decoding, break and hardware flow control",
+  "scope": "5\u20139 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break",
+  "deferred": "Integer bit periods only, no flow control or autobaud",
   "outputs": {
     "tx": 1
   },
@@ -20,5 +20,14 @@
   "qualification": "NOT_RUN",
   "approved_gates": [],
   "schema": "vlsit_preview/1",
-  "status": "UNQUALIFIED"
+  "status": "UNQUALIFIED",
+  "reference": "Asynchronous UART framing profile",
+  "block_options": {
+    "opt_receive_en": "0",
+    "opt_divisor": "16",
+    "opt_bits_per_word": "8",
+    "opt_parity": "0",
+    "opt_stops": "1",
+    "opt_break_bits": "0"
+  }
 }

@@ -1,0 +1,20 @@
+# UART block API
+
+5–9 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break. Reference profile — Asynchronous UART framing profile.
+
+Create a uart_seq and assign transaction = uart_item::type_id::create("request") on that sequence. Set transaction.extended_mode to 1. Fill transaction.words and optional masks using push_back before starting on the active sequencer. Each entry is a 32-bit four-state value. Set the scalar options explicitly as needed. These options are independent of the original single-request fields.
+
+One character per entry. Receive replaces words. Parity 0/1/2/3/4 means none/even/odd/mark/space. Responses report parity, framing and unknown data errors in bits 0, 1 and 2. Divisor counts reference clocks. Break duration is in bit periods.
+
+| Transaction field | Initial value |
+|---|---|
+| opt_receive_en | 0 |
+| opt_divisor | 16 |
+| opt_bits_per_word | 8 |
+| opt_parity | 0 |
+| opt_stops | 1 |
+| opt_break_bits | 0 |
+
+Status 0 indicates task completion, 1 rejects an invalid option or length, 2 reports a bus or frame error, 3 reports busy or arbitration loss, and 4 reports reset or watchdog expiry. Inspect responses and words after the sequence finishes. A partial result following reset is invalid. Increase cfg.max_cycles for long transfers.
+
+Deferred scope — Integer bit periods only, no flow control or autobaud. This is an unqualified source extension. Pin samples are available through monitor.samples. They do not constitute a protocol decoder or compliance evidence.

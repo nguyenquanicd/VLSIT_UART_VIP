@@ -1,3 +1,7 @@
 # Unreleased
 
 Initial unverified initiator and pin monitor preview.
+
+## Unreleased block API
+
+5–9 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break. Verification deferred.

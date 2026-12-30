@@ -2,7 +2,7 @@
 
 **Development preview · NOT_RUN · no approved gates**
 
-8N1 transmitter, LSB first, optional parity and second stop bit. Deferred scope includes Receiver decoding, break and hardware flow control.
+5–9 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break. Deferred scope includes Integer bit periods only, no flow control or autobaud.
 
 [Draft contract](spec/uart_vip_spec.md) · [Interface and transfer task](hdl/uart_if.sv) · [Active example](examples/quickstart/uart_quickstart.sv) · [Passive example](examples/passive/uart_passive.sv)
 
@@ -13,3 +13,7 @@ The sample stream is agent.monitor.samples. The item test checks constructor def
 [Checker](hdl/uart_checker.sv) · [Preview configuration](spec/vip_config.json) · [Parent catalog](https://github.com/nguyenquanicd/VLSIT_OPEN_VIP_CORE)
 
 The preview configuration documents the source interface. It has not been approved as a flow input. The self-test covers item construction only. The shared base snapshot comes from VLSIT_ASIC_VIP_DESIGN_AI_FLOW d27f1da35e6d.
+
+## Extended transfers
+
+[Block API, protocol options and limitations](spec/block_api.md) · Development source, verification deferred.
