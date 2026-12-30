@@ -59,5 +59,6 @@
   "service_sequences": [
     "uart_duplex_seq",
     "uart_chain_seq"
-  ]
+  ],
+  "monitor_extension": "Independent TX and RX decoding"
 }

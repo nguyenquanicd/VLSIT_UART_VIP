@@ -34,6 +34,10 @@ class uart_transfer_coverage extends uvm_subscriber #(uart_transfer);
     cp_parity_error: coverpoint x.parity_error { option.auto_bin_max=16; }
     cp_framing_error: coverpoint x.framing_error { option.auto_bin_max=16; }
     cp_break_seen: coverpoint x.break_seen { option.auto_bin_max=16; }
+    width: coverpoint x.data_bits { bins formats[]={[5:9]}; }
+    parity: coverpoint x.parity_mode { bins formats[]={[0:4]}; }
+    stops: coverpoint x.stop_count { bins formats[]={1,2}; }
+    format_direction: cross cp_receive,width,parity,stops;
     by_length: cross cp_receive,span;
     by_parity_error: cross cp_receive,cp_parity_error;
     by_framing_error: cross cp_receive,cp_framing_error;

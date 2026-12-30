@@ -10,6 +10,7 @@ class uart_transfer extends uvm_sequence_item;
   bit parity_error;
   bit framing_error;
   bit break_seen;
+  int unsigned data_bits,stop_count,parity_mode,ticks_per_bit;
   string reason;
   `uvm_object_utils(uart_transfer)
   virtual function void do_copy(uvm_object rhs);
@@ -30,11 +31,19 @@ class uart_transfer extends uvm_sequence_item;
     parity_error=source.parity_error;
     framing_error=source.framing_error;
     break_seen=source.break_seen;
+    data_bits=source.data_bits;
+    stop_count=source.stop_count;
+    parity_mode=source.parity_mode;
+    ticks_per_bit=source.ticks_per_bit;
     reason=source.reason;
   endfunction
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
     uart_transfer other;
     if(!$cast(other,rhs) || other==null) return 0;
+    if(data_bits!=other.data_bits) return 0;
+    if(stop_count!=other.stop_count) return 0;
+    if(parity_mode!=other.parity_mode) return 0;
+    if(ticks_per_bit!=other.ticks_per_bit) return 0;
     if(words!==other.words) return 0;
     if(receive!==other.receive) return 0;
     if(parity_bit!==other.parity_bit) return 0;
@@ -57,6 +66,10 @@ class uart_transfer extends uvm_sequence_item;
     text={text,$sformatf(" framing_error=%0h",framing_error)};
     text={text,$sformatf(" break_seen=%0h",break_seen)};
     text={text," ",reason};
+    text={text,$sformatf(" data_bits=%0d",data_bits)};
+    text={text,$sformatf(" stop_count=%0d",stop_count)};
+    text={text,$sformatf(" parity_mode=%0d",parity_mode)};
+    text={text,$sformatf(" ticks_per_bit=%0d",ticks_per_bit)};
     return text;
   endfunction
   virtual function void do_record(uvm_recorder recorder);
@@ -72,6 +85,10 @@ class uart_transfer extends uvm_sequence_item;
     recorder.record_field("parity_error",parity_error,$bits(parity_error),UVM_HEX);
     recorder.record_field("framing_error",framing_error,$bits(framing_error),UVM_HEX);
     recorder.record_field("break_seen",break_seen,$bits(break_seen),UVM_HEX);
+    recorder.record_field("data_bits",data_bits,32,UVM_DEC);
+    recorder.record_field("stop_count",stop_count,32,UVM_DEC);
+    recorder.record_field("parity_mode",parity_mode,32,UVM_DEC);
+    recorder.record_field("ticks_per_bit",ticks_per_bit,32,UVM_DEC);
     recorder.record_string("reason",reason);
   endfunction
   function new(string name="uart_transfer");
@@ -146,7 +163,7 @@ class uart_monitor extends uvm_monitor;
       in_reset=0;
       if(cfg.decode_limit && active_items.size() &&
          cycle_count-active_items[0].start_cycle>=cfg.decode_limit)
-        terminate_partial(0,"timeout");
+        expire_pending();
       pkt=uart_sample::type_id::create("pkt");
       pkt.stamp=$time;
       pkt.tx=cfg.vif.mon.tx;
@@ -159,6 +176,20 @@ class uart_monitor extends uvm_monitor;
   transfer_t chars[2];
   logic previous[2];
   int position[2],delay_ticks[2];
+  bit continuous_low[2];
+  function void timed_out(transfer_t item);
+    item.malformed=1; item.reason="timeout";
+    publish(item);
+  endfunction
+  function bit expired(transfer_t item);
+    if(item==null) return 0;
+    return cycle_count-item.start_cycle>=cfg.decode_limit;
+  endfunction
+  function void expire_pending();
+    foreach(chars[n]) if(expired(chars[n])) begin
+      timed_out(chars[n]); chars[n]=null;
+    end
+  endfunction
   function void flush_decoder();
     foreach(chars[i]) begin chars[i]=null; previous[i]=1; end
   endfunction
@@ -167,16 +198,26 @@ class uart_monitor extends uvm_monitor;
     int width,parity_count;
     logic expected,old;
     old=previous[n]; previous[n]=level;
-    width=cfg.monitor_bits; parity_count=cfg.monitor_parity!=0;
-    if(width<1 || width>32 || !cfg.monitor_divisor || !cfg.monitor_stops) return;
     if(chars[n]==null) begin
+      bit rx_override;
       if(old!==1 || level!==0) return;
+      rx_override=n && cfg.separate_rx_format;
       chars[n]=begin_transfer("character"); chars[n].receive=n;
+      chars[n].data_bits=rx_override?cfg.rx_bits:cfg.monitor_bits;
+      chars[n].stop_count=rx_override?cfg.rx_stops:cfg.monitor_stops;
+      chars[n].parity_mode=rx_override?cfg.rx_parity:cfg.monitor_parity;
+      chars[n].ticks_per_bit=rx_override?cfg.rx_divisor:cfg.monitor_divisor;
+      continuous_low[n]=1;
       chars[n].words.push_back(0);
-      position[n]=-1; delay_ticks[n]=cfg.monitor_divisor/2;
+      position[n]=-1; delay_ticks[n]=chars[n].ticks_per_bit/2;
     end else delay_ticks[n]--;
+    continuous_low[n]&=level===0;
+    width=chars[n].data_bits; parity_count=chars[n].parity_mode!=0;
     if(delay_ticks[n]>0) return;
-    delay_ticks[n]=cfg.monitor_divisor;
+    delay_ticks[n]=chars[n].ticks_per_bit;
+    if($isunknown(level)) begin
+      chars[n].malformed=1; chars[n].reason="unknown sample";
+    end
     if(position[n]==-1) begin
       if(level!==0) begin
         chars[n].malformed=1; publish(chars[n]); chars[n]=null; return;
@@ -184,7 +225,7 @@ class uart_monitor extends uvm_monitor;
     end else if(position[n]<width) chars[n].words[0][position[n]]=level;
     else if(parity_count && position[n]==width) begin
       expected=^chars[n].words[0];
-      case(cfg.monitor_parity)
+      case(chars[n].parity_mode)
         2:expected=!expected;
         3:expected=1;
         4:expected=0;
@@ -192,9 +233,8 @@ class uart_monitor extends uvm_monitor;
       chars[n].parity_bit=level; chars[n].parity_error=$isunknown(expected) || level!==expected;
     end else begin
       chars[n].framing_error|=level!==1;
-      if(position[n]+1==width+parity_count+cfg.monitor_stops) begin
-        chars[n].break_seen=chars[n].words[0]===0 && level===0 &&
-                           (!parity_count || chars[n].parity_bit===0);
+      if(position[n]+1==width+parity_count+chars[n].stop_count) begin
+        chars[n].break_seen=continuous_low[n];
         publish(chars[n]); chars[n]=null;
       end
     end

@@ -33,3 +33,8 @@ See [target behavior](peer_modes.md), [combined transfers](combinations.md), [ad
 ## Status
 
 Design reference — Asynchronous UART project profile. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.
+
+
+## Independent TX and RX decoding
+
+Set separate_rx_format to 1 and supply rx_bits, rx_divisor, rx_parity and rx_stops. TX retains the monitor settings. Both lines latch format at the falling start edge and expire independently. Each record carries data_bits, parity_mode, stop_count and ticks_per_bit. Unknown center samples are malformed. Break detection requires continuous low through the final stop sample. Coverage crosses direction with character format.
