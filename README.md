@@ -2,7 +2,7 @@
 
 **Development preview · NOT_RUN · no approved gates**
 
-5–9 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break. Deferred scope includes Integer bit periods only, no flow control or autobaud.
+5–9 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break. See [current limits](spec/responder.md).
 
 [Draft contract](spec/uart_vip_spec.md) · [Interface and transfer task](hdl/uart_if.sv) · [Active example](examples/quickstart/uart_quickstart.sv) · [Passive example](examples/passive/uart_passive.sv)
 
@@ -17,3 +17,13 @@ The preview configuration documents the source interface. It has not been approv
 ## Extended transfers
 
 [Block API, protocol options and limitations](spec/block_api.md) · Development source, verification deferred.
+
+
+## Responder extension
+
+UART peer with sync-byte autobaud, fractional timing, active-low CTS/RTS and framing status. [Integration and limitations](spec/responder.md). Verification deferred.
+
+
+The responder captures a character and serializes its reply. Configure idle-high TX and RX and a 0x55 training character for autobaud.
+
+**Current limits** — No simultaneous receive while the responder is transmitting.

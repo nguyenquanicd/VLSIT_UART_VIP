@@ -17,4 +17,11 @@ One character per entry. Receive replaces words. Parity 0/1/2/3/4 means none/eve
 
 Status 0 indicates task completion, 1 rejects an invalid option or length, 2 reports a bus or frame error, 3 reports busy or arbitration loss, and 4 reports reset or watchdog expiry. Inspect responses and words after the sequence finishes. A partial result following reset is invalid. Increase cfg.max_cycles for long transfers.
 
-Deferred scope — Integer bit periods only, no flow control or autobaud. This is an unqualified source extension. Pin samples are available through monitor.samples. They do not constitute a protocol decoder or compliance evidence.
+The initial single-role scope is extended below. This is an unqualified source extension. Pin samples are available through monitor.samples. They do not constitute a protocol decoder or compliance evidence.
+
+
+## Updated scope
+
+Flow-controlled UART reply with fractional timing and autobaud. The responder captures a character and serializes its reply. Configure idle-high TX and RX and a 0x55 training character for autobaud.
+
+No simultaneous receive while the responder is transmitting. See [responder usage](responder.md).

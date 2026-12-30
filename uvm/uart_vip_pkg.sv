@@ -9,4 +9,5 @@ package uart_vip_pkg;
   `include "uart_coverage.svh"
   `include "uart_agent.svh"
   `include "uart_seq.svh"
+  `include "uart_responder.svh"
 endpackage
