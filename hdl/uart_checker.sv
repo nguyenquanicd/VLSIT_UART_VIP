@@ -1,4 +1,4 @@
-module uart_checker(
+interface uart_checker(
   input logic clk,
   input logic rst_n,
   input logic tx,
@@ -9,4 +9,4 @@ module uart_checker(
     !$isunknown(tx)) else $error(uart_chk_pkg::CHECK_ID);
   c_uart_activity: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
     !tx || !rx || $changed(tx) || $changed(rx));
-endmodule
+endinterface
