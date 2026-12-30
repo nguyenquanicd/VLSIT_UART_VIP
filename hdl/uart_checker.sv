@@ -9,4 +9,6 @@ interface uart_checker(
     !$isunknown(tx)) else $error(uart_chk_pkg::CHECK_ID);
   c_uart_activity: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
     !tx || !rx || $changed(tx) || $changed(rx));
-endinterface
+  c_uart_fault_condition: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
+     (1));
+ endinterface

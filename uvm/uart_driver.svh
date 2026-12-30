@@ -22,7 +22,13 @@ class uart_driver extends uvm_driver #(uart_item);
           do cfg.vif.tick(); while(cfg.vif.rst_n!==1);
           fork
             begin
-              if(req.extended_mode)
+              if(req.inj!=uart_item::NO_FAULT) begin
+                cfg.vif.idle();
+                req.exp_chk_id=uart_chk_pkg::CHECK_ID;
+                cfg.vif.tx='x;
+                cfg.vif.tick();
+                cfg.vif.idle();
+              end else if(req.extended_mode)
                 cfg.vif.transfer_block(req.opt_receive_en, req.opt_divisor, req.opt_bits_per_word, req.opt_parity, req.opt_stops, req.opt_break_bits,
                                        req.words,req.masks,req.responses,req.status);
               else cfg.vif.transfer(req.data, req.parity_en, req.odd, req.two_stop, req.divisor, req.result);

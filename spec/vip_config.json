@@ -39,5 +39,21 @@
   "peer_features": "Address-mark filtering and fractional stop intervals",
   "peer_constraints": "Use matching character formats at both ends and allow break duration in stuck-low deadlines.",
   "decoder": "Independent TX and RX characters",
-  "decoder_config": "Set monitor_divisor in reference clocks, monitor_bits, monitor_stops and monitor_parity (0 none, 1 even, 2 odd, 3 mark, 4 space). The default is 16 ticks, 8N1."
+  "decoder_config": "Set monitor_divisor in reference clocks, monitor_bits, monitor_stops and monitor_parity (0 none, 1 even, 2 odd, 3 mark, 4 space). The default is 16 ticks, 8N1.",
+  "stimulus_classes": [
+    "uart_block_seq",
+    "uart_transmit_seq",
+    "uart_receive_seq",
+    "uart_break_seq",
+    "uart_address_mark_seq",
+    "uart_parity_seq",
+    "uart_error_seq"
+  ],
+  "observed_coverpoints": [
+    "receive",
+    "parity_error",
+    "framing_error",
+    "break_seen"
+  ],
+  "injection": "UNKNOWN_TX"
 }
