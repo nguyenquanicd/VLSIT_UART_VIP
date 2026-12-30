@@ -1,0 +1,24 @@
+{
+  "id": "005",
+  "tag": "uart",
+  "protocol": "UART",
+  "scope": "8N1 transmitter, LSB first, optional parity and second stop bit",
+  "deferred": "Receiver decoding, break and hardware flow control",
+  "outputs": {
+    "tx": 1
+  },
+  "inputs": {
+    "rx": 1
+  },
+  "request": {
+    "data": 8,
+    "parity_en": 1,
+    "odd": 1,
+    "two_stop": 1,
+    "divisor": 12
+  },
+  "qualification": "NOT_RUN",
+  "approved_gates": [],
+  "schema": "vlsit_preview/1",
+  "status": "UNQUALIFIED"
+}

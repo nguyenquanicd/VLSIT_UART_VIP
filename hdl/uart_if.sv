@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+interface uart_if(input logic clk, rst_n);
+  timeunit 1ns; timeprecision 1ps;
+  // Only the active agent calls idle and transfer. Wire inputs to external pins.
+  logic tx;
+  wire rx;
+  modport peer(input tx, output rx);
+  task automatic tick(); @(negedge clk); endtask
+  task automatic sample_edge(); @(posedge clk); endtask
+
+  task automatic idle();
+    tx='0; tx=1;
+  endtask
+  task automatic transfer(
+    input bit [7:0] data,
+    input bit parity_en,
+    input bit odd,
+    input bit two_stop,
+    input bit [11:0] divisor,
+    output logic [31:0] result);
+    int n;
+    result='0;
+    n=divisor==0?16:int'(divisor);
+    tx=0; repeat(n) tick();
+    for(int i=0;i<8;i++) begin tx=data[i]; repeat(n) tick(); end
+    if(parity_en) begin tx=(^data)^odd; repeat(n) tick(); end
+    tx=1; repeat(two_stop?2*n:n) tick();
+  endtask
+  clocking mon @(posedge clk);
+    default input #1step;
+    input rst_n, tx, rx;
+  endclocking
+  uart_checker u_checker (.*);
+endinterface

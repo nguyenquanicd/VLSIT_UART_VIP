@@ -1,0 +1,4 @@
+`ifndef UART_VIP_DEFINES_SVH
+`define UART_VIP_DEFINES_SVH
+`define UART_VIP_CHECK_ID "UART_001"
+`endif
