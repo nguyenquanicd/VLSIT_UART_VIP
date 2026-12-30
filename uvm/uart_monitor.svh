@@ -6,6 +6,7 @@ class uart_transfer extends uvm_sequence_item;
   longint unsigned start_cycle;
   logic [31:0] words[$];
   bit receive;
+  bit software_control,stop_request,paused_at_start;
   logic parity_bit;
   bit parity_error;
   bit framing_error;
@@ -28,6 +29,8 @@ class uart_transfer extends uvm_sequence_item;
     start_cycle=source.start_cycle;
     words=source.words;
     receive=source.receive;
+    software_control=source.software_control; stop_request=source.stop_request;
+    paused_at_start=source.paused_at_start;
     parity_bit=source.parity_bit;
     parity_error=source.parity_error;
     framing_error=source.framing_error;
@@ -47,7 +50,8 @@ class uart_transfer extends uvm_sequence_item;
     if(parity_mode!=other.parity_mode) return 0;
     if(ticks_per_bit!=other.ticks_per_bit) return 0;
     if(words!==other.words) return 0;
-    if(receive!==other.receive) return 0;
+    if(receive!==other.receive || software_control!=other.software_control ||
+       stop_request!=other.stop_request || paused_at_start!=other.paused_at_start) return 0;
     if(parity_bit!==other.parity_bit) return 0;
     if(parity_error!==other.parity_error) return 0;
     if(framing_error!==other.framing_error) return 0;
@@ -84,6 +88,9 @@ class uart_transfer extends uvm_sequence_item;
     recorder.record_field("start_cycle",start_cycle,$bits(start_cycle),UVM_HEX);
     foreach(words[i]) recorder.record_field($sformatf("words[%0d]",i),words[i],$bits(words[i]),UVM_HEX);
     recorder.record_field("receive",receive,$bits(receive),UVM_HEX);
+    recorder.record_field("software_control",software_control,1,UVM_BIN);
+    recorder.record_field("stop_request",stop_request,1,UVM_BIN);
+    recorder.record_field("paused_at_start",paused_at_start,1,UVM_BIN);
     recorder.record_field("parity_bit",parity_bit,$bits(parity_bit),UVM_HEX);
     recorder.record_field("parity_error",parity_error,$bits(parity_error),UVM_HEX);
     recorder.record_field("framing_error",framing_error,$bits(framing_error),UVM_HEX);
@@ -124,6 +131,7 @@ class uart_monitor extends uvm_monitor;
   endfunction
   virtual function void post_observe(transfer_t item);
   endfunction
+  bit [1:0] paused;
   function void publish(transfer_t item);
     int index;
     index=-1;
@@ -133,6 +141,12 @@ class uart_monitor extends uvm_monitor;
     item.finished=$time; outstanding=active_items.size();
     if(item.aborted_by_reset) item.reason="reset";
     else if(item.malformed && !item.reason.len()) item.reason="framing";
+    if(cfg.monitor_xon && !item.aborted_by_reset && !item.malformed &&
+       !item.parity_error && !item.framing_error && !item.break_seen && item.words.size() &&
+       (item.words[0]===32'(cfg.xon) || item.words[0]===32'(cfg.xoff))) begin
+      item.software_control=1; item.stop_request=item.words[0]==cfg.xoff;
+      paused[!item.receive]=item.stop_request;
+    end
     internal_ap.write(item);
     post_observe(item);
     if(cfg.trace_en) `uvm_info("OBSERVED",item.convert2string(),UVM_MEDIUM)
@@ -163,6 +177,7 @@ class uart_monitor extends uvm_monitor;
       cycle_count++;
       if(cfg.vif.mon.rst_n!==1) begin
         if(!in_reset) terminate_partial(1);
+        paused=0;
         in_reset=1; continue;
       end
       in_reset=0;
@@ -209,6 +224,7 @@ class uart_monitor extends uvm_monitor;
       if(old!==1 || level!==0) return;
       rx_override=n && cfg.separate_rx_format;
       chars[n]=begin_transfer("character"); chars[n].receive=n;
+      chars[n].paused_at_start=paused[n];
       chars[n].data_bits=rx_override?cfg.rx_bits:cfg.monitor_bits;
       chars[n].stop_count=rx_override?cfg.rx_stops:cfg.monitor_stops;
       chars[n].half_stop=rx_override?cfg.rx_half_stop:cfg.monitor_half_stop;

@@ -54,6 +54,9 @@ interface uart_responder_if  (
   endtask
 
   bit flow_control,autobaud,mirror_enable;
+  bit software_flow,remote_paused,local_pause,announced_pause;
+  byte unsigned xon=8'h11,xoff=8'h13;
+  int unsigned xon_sent,xoff_sent,xon_seen,xoff_seen;
   int unsigned rx_limit=16;
   // Optional application FIFO, independent of the analysis mailbox.
   packet rx_fifo[$];
@@ -67,6 +70,10 @@ interface uart_responder_if  (
     overwrite_oldest=overwrite; return 1;
   endfunction
   function automatic void refresh_rts();
+    if(software_flow && fifo_depth) begin
+      if(rx_fifo.size()>=stop_level) local_pause=1;
+      else if(rx_fifo.size()<=resume_level) local_pause=0;
+    end
     if(rst_n!==1) rts_n=1;
     else if(!flow_control) rts_n=0;
     else if(fifo_depth) begin
@@ -96,6 +103,15 @@ interface uart_responder_if  (
   realtime tx_period_ns=0;
   int unsigned bits_per_word=8, parity=0, stops=1;
   realtime period_ns=8680.55556;
+  function automatic bit configure_xon(input byte unsigned resume_code=8'h11,
+                                        stop_code=8'h13);
+    int width;
+    width=tx_bits?tx_bits:bits_per_word;
+    if(running || resume_code==stop_code || width<5 || width>9 ||
+       bits_per_word<5 || bits_per_word>9 || (resume_code>>width) || (stop_code>>width) ||
+       (resume_code>>bits_per_word) || (stop_code>>bits_per_word)) return 0;
+    xon=resume_code; xoff=stop_code; software_flow=1; return 1;
+  endfunction
   function automatic logic parity_bit(input logic [31:0] x);
     bit p;
     p=0;
@@ -105,7 +121,77 @@ interface uart_responder_if  (
 
   task automatic idle();
     rx=1; rts_n=1; stuck_low=0; addressed=0;
-    rx_fifo.delete();
+    rx_fifo.delete(); remote_paused=0; local_pause=0; announced_pause=0;
+  endtask
+
+  task automatic send_character(input logic [31:0] value);
+  begin
+    int width,mode;
+    realtime delay_ns;
+    logic check_bit;
+    width=tx_bits?tx_bits:bits_per_word; mode=tx_bits?tx_parity:parity;
+    delay_ns=tx_period_ns>0?tx_period_ns:period_ns;
+    if(width<1 || width>32) $fatal(1,"UART width");
+    rx=0; #(delay_ns); check_bit=0;
+    for(int j=0;j<width;j++) begin rx=value[j]; check_bit^=rx; #(delay_ns); end
+    if(mode) begin rx=mode==1?check_bit:mode==2?!check_bit:mode==3; #(delay_ns); end
+    rx=1; repeat(tx_bits?tx_stops:stops) #(delay_ns);
+    if(tx_half_stop) #(delay_ns/2);
+  end
+  endtask
+
+  // One serializer owns the line. A flow-control transition takes priority
+  // over queued payload and may release a peer while both directions pause.
+  task automatic software_sender();
+    packet r;
+    int unsigned index,delay_left;
+    bit break_due,waiting_cts;
+    realtime since_cts;
+    forever begin
+      bit control_due,allowed;
+      refresh_rts();
+      if(r==null && replies.try_get(r)) begin
+        index=0; delay_left=r.delay_cycles;
+        break_due=r.meta[31] && r.count!=0;
+      end
+      control_due=local_pause!=announced_pause;
+      allowed=0;
+      if(r!=null) begin
+        if(!break_due && index>=r.data.size()) r=null;
+        else if(!delay_left) begin
+          allowed=break_due || !remote_paused;
+          if(!break_due && (r.data[index]===32'(xon) || r.data[index]===32'(xoff))) allowed=1;
+        end
+      end
+      if(!control_due && !allowed) begin
+        waiting_cts=0;
+        @(posedge clk);
+        if(delay_left) delay_left--;
+        continue;
+      end
+      if(flow_control && cts_n!==0) begin
+        if(!waiting_cts) begin since_cts=$realtime; waiting_cts=1; end
+        if(cts_timeout_ns>0 && $realtime-since_cts>=cts_timeout_ns) begin
+          cts_timeouts++; waiting_cts=0;
+          if(!control_due) r=null;
+        end
+        @(posedge clk); continue;
+      end
+      waiting_cts=0;
+      if(control_due) begin
+        bit pause_now;
+        pause_now=local_pause;
+        send_character(pause_now?xoff:xon);
+        announced_pause=pause_now;
+        if(pause_now) xoff_sent++; else xon_sent++;
+      end else if(break_due) begin
+        realtime unit_ns;
+        unit_ns=tx_period_ns>0?tx_period_ns:period_ns;
+        rx=0; #(r.count*unit_ns); rx=1; #(unit_ns); break_due=0;
+      end else begin
+        send_character(r.data[index]); index++;
+      end
+    end
   endtask
 
   task automatic respond();
@@ -160,6 +246,13 @@ interface uart_responder_if  (
         repeat(stops) begin #(period_ns); if(tx!==1) q.code[1]=1; end
         if(rx_half_stop) begin #(period_ns*0.75); if(tx!==1) q.code[1]=1; end
         if($isunknown(v)) q.code[2]=1;
+        if(software_flow && !q.code && (v==xon || v==xoff)) begin
+          remote_paused=v==xoff;
+          if(remote_paused) xoff_seen++; else xon_seen++;
+          q.meta[2]=1; q.meta[3]=remote_paused;
+          q.data.push_back(v); q.count=1;
+          notify_request(q); continue;
+        end
         if(multidrop) begin
           if($isunknown(v[8])) addressed=0;
           if(bits_per_word!=9) $fatal(1,"Multidrop uses a ninth address bit");
@@ -194,7 +287,8 @@ interface uart_responder_if  (
         end
         refresh_rts();
       end
-      forever begin
+      if(software_flow) software_sender();
+      else forever begin
         packet r;
         replies.get(r); repeat(r.delay_cycles) @(posedge clk);
         if(r.meta[31] && r.count) begin
@@ -215,19 +309,7 @@ interface uart_responder_if  (
               if(cts_n!==0) begin cts_timeouts++; break; end
             end else wait(cts_n===0);
           end
-          begin
-            int width,mode;
-            realtime delay_ns;
-            logic check_bit;
-            width=tx_bits?tx_bits:bits_per_word; mode=tx_bits?tx_parity:parity;
-            delay_ns=tx_period_ns>0?tx_period_ns:period_ns;
-            if(width<1 || width>32) $fatal(1,"UART width");
-            rx=0; #(delay_ns); check_bit=0;
-            for(int j=0;j<width;j++) begin rx=r.data[i][j]; check_bit^=rx; #(delay_ns); end
-            if(mode) begin rx=mode==1?check_bit:mode==2?!check_bit:mode==3; #(delay_ns); end
-            rx=1; repeat(tx_bits?tx_stops:stops) #(delay_ns);
-            if(tx_half_stop) #(delay_ns/2);
-          end
+          send_character(r.data[i]);
         end
       end
     join

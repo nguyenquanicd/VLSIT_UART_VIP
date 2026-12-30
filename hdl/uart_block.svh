@@ -65,6 +65,46 @@ endtask
 
 // Bounded full duplex with active-low hardware flow control. Stop duration
 // is measured in half bits (2, 3 or 4). Error flags match the receiver.
+task automatic capture_flow_word(input int unsigned rx_ticks,rx_bits,rx_parity,
+    rx_stop_halves,start_budget,inout bit need_idle,ref bit sampling,output bit started,
+    output logic [31:0] word_value,err);
+  int unsigned waited,low_samples;
+  logic expected;
+  waited=0; low_samples=0; started=0; sampling=0;
+  while(waited<start_budget) begin
+    sample_edge(); waited++;
+    if(rx===1) need_idle=0;
+    sampling=!need_idle && rx===0;
+    if(!sampling) low_samples=0;
+    else if(++low_samples>rx_ticks/2) begin started=1; break; end
+  end
+  if(!started) return;
+  word_value=0; err=0;
+  for(int j=0;j<rx_bits;j++) begin
+    repeat(rx_ticks) sample_edge(); word_value[j]=rx;
+    if($isunknown(rx)) err[2]=1;
+  end
+  if(rx_parity) begin
+    expected=^word_value;
+    case(rx_parity)
+      2: expected=!expected;
+      3: expected=1;
+      4: expected=0;
+    endcase
+    repeat(rx_ticks) sample_edge();
+    err[0]=$isunknown(expected) || rx!==expected;
+  end
+  repeat(rx_stop_halves/2) begin
+    repeat(rx_ticks) sample_edge();
+    if(rx!==1) err[1]=1;
+  end
+  if(rx_stop_halves==3) begin
+    repeat(rx_ticks/2+rx_ticks/4) sample_edge();
+    if(rx!==1) err[1]=1;
+  end
+  need_idle=rx!==1; sampling=0;
+endtask
+
 task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
     input logic [31:0] outgoing[$],input int unsigned rx_ticks,rx_bits,rx_parity,
     rx_stop_halves,rx_count,cts_budget,start_budget,
@@ -98,44 +138,13 @@ task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop
       tx=1;
     end
     begin
-      bit need_idle;
+      bit need_idle,sampling;
       repeat(rx_count) begin
-        int unsigned waited,low_samples;
-        logic [31:0] word_value,err;
-        logic expected;
         bit started;
-        waited=0; low_samples=0; started=0;
-        while(waited<start_budget) begin
-          sample_edge(); waited++;
-          if(rx===1) need_idle=0;
-          if(need_idle || rx!==0) low_samples=0;
-          else if(++low_samples>rx_ticks/2) begin started=1; break; end
-        end
+        logic [31:0] word_value,err;
+        capture_flow_word(rx_ticks,rx_bits,rx_parity,rx_stop_halves,start_budget,
+                          need_idle,sampling,started,word_value,err);
         if(!started) begin rx_status=4; break; end
-        word_value=0; err=0;
-        for(int j=0;j<rx_bits;j++) begin
-          repeat(rx_ticks) sample_edge(); word_value[j]=rx;
-          if($isunknown(rx)) err[2]=1;
-        end
-        if(rx_parity) begin
-          expected=^word_value;
-          case(rx_parity)
-            2: expected=!expected;
-            3: expected=1;
-            4: expected=0;
-          endcase
-          repeat(rx_ticks) sample_edge();
-          err[0]=$isunknown(expected) || rx!==expected;
-        end
-        repeat(rx_stop_halves/2) begin
-          repeat(rx_ticks) sample_edge();
-          if(rx!==1) err[1]=1;
-        end
-        if(rx_stop_halves==3) begin
-          repeat(rx_ticks/2+rx_ticks/4) sample_edge();
-          if(rx!==1) err[1]=1;
-        end
-        need_idle=rx!==1;
         incoming.push_back(word_value); errors.push_back(err);
         if(err) rx_status=2;
       end
@@ -143,4 +152,80 @@ task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop
     end
   join
   status=tx_status?tx_status:rx_status;
+endtask
+
+// Software pause persists across adjacent service calls. Only valid
+// control frames received while the duplex service is listening affect it.
+bit xon_paused;
+always @(negedge rst_n) xon_paused=0;
+task automatic xon_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
+    input logic [31:0] outgoing[$],input int unsigned rx_ticks,rx_bits,rx_parity,
+    rx_stop_halves,rx_count,wait_budget,tail_ticks,input bit hardware_flow,
+    input byte unsigned xon,xoff,output logic [31:0] incoming[$],errors[$],controls[$],
+    output int unsigned sent,paused_ticks,status);
+  int unsigned quiet;
+  bit need_idle,sampling;
+  logic [31:0] words[$],unused[$],flags[$];
+  status=1; sent=0; paused_ticks=0; quiet=0;
+  incoming.delete(); errors.delete(); controls.delete();
+  if(!wait_budget || xon==xoff || (!outgoing.size() && !rx_count) ||
+     !(rx_bits inside {[5:9]}) || rx_ticks<2 || rx_parity>4 ||
+     !(rx_stop_halves inside {2,3,4}) || (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2)) ||
+     (outgoing.size() && (!(tx_bits inside {[5:9]}) || tx_ticks<2 || tx_parity>4 ||
+      !(tx_stop_halves inside {2,3,4}) || (tx_stop_halves==3 && tx_ticks%2)))) return;
+  if((xon>>rx_bits) || (xoff>>rx_bits) ||
+     (outgoing.size() && ((xon>>tx_bits) || (xoff>>tx_bits)))) return;
+  foreach(outgoing[i]) if($isunknown(outgoing[i]) || (outgoing[i]>>tx_bits)) return;
+  tx=1; rts_n=0; status=0;
+  fork begin
+    fork
+      begin
+        forever begin
+          logic [31:0] value,err;
+          bit started;
+          capture_flow_word(rx_ticks,rx_bits,rx_parity,rx_stop_halves,'1,
+                            need_idle,sampling,started,value,err);
+          if(!started) continue;
+          if(!err && (value==xon || value==xoff)) begin
+            xon_paused=value==xoff;
+            controls.push_back(value);
+          end else begin
+            incoming.push_back(value); errors.push_back(err);
+            if(err && !status) status=2;
+          end
+        end
+      end
+      begin
+        int unsigned waited,rc;
+        tick();
+        foreach(outgoing[i]) begin
+          bit control_word;
+          control_word=outgoing[i]==xon || outgoing[i]==xoff;
+          waited=0;
+          while((hardware_flow && cts_n!==0) || (xon_paused && !control_word)) begin
+            if(waited>=wait_budget) begin status=3; break; end
+            if(xon_paused && !control_word) paused_ticks++;
+            tick(); waited++;
+          end
+          if(status==3) break;
+          words='{outgoing[i]};
+          transfer_block(0,tx_ticks,tx_bits,tx_parity,tx_stop_halves/2,0,words,unused,flags,rc);
+          if(rc) begin status=rc; break; end
+          if(tx_stop_halves==3) repeat(tx_ticks/2) tick();
+          sent++;
+        end
+        waited=0;
+        while(status!=3 && (incoming.size()<rx_count || quiet<tail_ticks || sampling)) begin
+          if(waited>=wait_budget) begin status=4; break; end
+          tick(); waited++;
+          if(sampling || rx!==1 || incoming.size()<rx_count) quiet=0;
+          else quiet++;
+        end
+      end
+      wait(rst_n!==1);
+    join_any
+    disable fork;
+  end join
+  if(rst_n!==1) begin status=5; xon_paused=0; end
+  tx=1; rts_n=1;
 endtask

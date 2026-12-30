@@ -23,3 +23,7 @@ Design reference — Asynchronous UART project profile. Runtime qualification is
 ## Hardware flow control
 
 See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](flow_control.md).
+
+## Software flow control
+
+See [XON and XOFF](software_flow.md) for uart_xon_duplex_seq, FIFO-driven controls, CTS interaction and monitor annotations.

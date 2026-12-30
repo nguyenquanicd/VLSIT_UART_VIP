@@ -226,3 +226,108 @@ class uart_flow_duplex_cmd extends uart_service_item;
   endtask
 endclass
 typedef uart_service_seq #(uart_flow_duplex_cmd) uart_flow_duplex_seq;
+
+class uart_xon_duplex_cmd extends uart_service_item;
+  `uvm_object_utils(uart_xon_duplex_cmd)
+  int unsigned p_tx_ticks; // input
+  int unsigned p_tx_bits; // input
+  int unsigned p_tx_parity; // input
+  int unsigned p_tx_stop_halves; // input
+  logic [31:0] p_outgoing[$]; // input
+  int unsigned p_rx_ticks; // input
+  int unsigned p_rx_bits; // input
+  int unsigned p_rx_parity; // input
+  int unsigned p_rx_stop_halves; // input
+  int unsigned p_rx_count; // input
+  int unsigned p_wait_budget; // input
+  int unsigned p_tail_ticks; // input
+  bit p_hardware_flow; // input
+  byte unsigned p_xon=8'h11; // input
+  byte unsigned p_xoff=8'h13; // input
+  logic [31:0] p_incoming[$]; // output
+  logic [31:0] p_errors[$]; // output
+  logic [31:0] p_controls[$]; // output
+  int unsigned p_sent; // output
+  int unsigned p_paused_ticks; // output
+  int unsigned p_status; // output
+  function new(string name="uart_xon_duplex_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_xon_duplex_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_tx_ticks=src.p_tx_ticks;
+    p_tx_bits=src.p_tx_bits;
+    p_tx_parity=src.p_tx_parity;
+    p_tx_stop_halves=src.p_tx_stop_halves;
+    p_outgoing=src.p_outgoing;
+    p_rx_ticks=src.p_rx_ticks;
+    p_rx_bits=src.p_rx_bits;
+    p_rx_parity=src.p_rx_parity;
+    p_rx_stop_halves=src.p_rx_stop_halves;
+    p_rx_count=src.p_rx_count;
+    p_wait_budget=src.p_wait_budget;
+    p_tail_ticks=src.p_tail_ticks;
+    p_hardware_flow=src.p_hardware_flow;
+    p_xon=src.p_xon;
+    p_xoff=src.p_xoff;
+    p_incoming=src.p_incoming;
+    p_errors=src.p_errors;
+    p_controls=src.p_controls;
+    p_sent=src.p_sent;
+    p_paused_ticks=src.p_paused_ticks;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_xon_duplex_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_tx_ticks!==other.p_tx_ticks) return 0;
+    if(p_tx_bits!==other.p_tx_bits) return 0;
+    if(p_tx_parity!==other.p_tx_parity) return 0;
+    if(p_tx_stop_halves!==other.p_tx_stop_halves) return 0;
+    if(p_outgoing!==other.p_outgoing) return 0;
+    if(p_rx_ticks!==other.p_rx_ticks) return 0;
+    if(p_rx_bits!==other.p_rx_bits) return 0;
+    if(p_rx_parity!==other.p_rx_parity) return 0;
+    if(p_rx_stop_halves!==other.p_rx_stop_halves) return 0;
+    if(p_rx_count!==other.p_rx_count) return 0;
+    if(p_wait_budget!==other.p_wait_budget) return 0;
+    if(p_tail_ticks!==other.p_tail_ticks) return 0;
+    if(p_hardware_flow!==other.p_hardware_flow) return 0;
+    if(p_xon!==other.p_xon) return 0;
+    if(p_xoff!==other.p_xoff) return 0;
+    if(p_incoming!==other.p_incoming) return 0;
+    if(p_errors!==other.p_errors) return 0;
+    if(p_controls!==other.p_controls) return 0;
+    if(p_sent!==other.p_sent) return 0;
+    if(p_paused_ticks!==other.p_paused_ticks) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.xon_duplex(p_tx_ticks,
+      p_tx_bits,
+      p_tx_parity,
+      p_tx_stop_halves,
+      p_outgoing,
+      p_rx_ticks,
+      p_rx_bits,
+      p_rx_parity,
+      p_rx_stop_halves,
+      p_rx_count,
+      p_wait_budget,
+      p_tail_ticks,
+      p_hardware_flow,
+      p_xon,
+      p_xoff,
+      p_incoming,
+      p_errors,
+      p_controls,
+      p_sent,
+      p_paused_ticks,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_xon_duplex_cmd) uart_xon_duplex_seq;

@@ -68,3 +68,7 @@ See [response policy and reset behavior](spec/responder.md).
 ## Hardware flow control
 
 See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](spec/flow_control.md).
+
+## Software flow control
+
+See [XON and XOFF](spec/software_flow.md) for uart_xon_duplex_seq, FIFO-driven controls, CTS interaction and monitor annotations.

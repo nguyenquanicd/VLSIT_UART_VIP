@@ -46,3 +46,7 @@ Allow room for traffic already in flight. An arrival while throttled increments 
 The raw sample carries both handshake levels. Each decoded character records permission_n at start detection. TX uses CTS and RX uses RTS. With separate_rx_format enabled, rx_half_stop controls RX independently. Set the integer stop count to one for 1.5 bits. The monitor samples the extension near its midpoint.
 
 Implementation supplied without functional qualification.
+
+## Software flow control
+
+See [XON and XOFF](software_flow.md) for uart_xon_duplex_seq, FIFO-driven controls, CTS interaction and monitor annotations.
