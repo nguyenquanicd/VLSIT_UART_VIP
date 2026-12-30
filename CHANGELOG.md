@@ -30,3 +30,8 @@ See the [advanced mode API and configuration](spec/modes.md). Runtime qualificat
 ## Concurrent UART break, CTS timeout and mirror overflow handling
 
 See the [combined mode API](spec/combinations.md). Runtime qualification is deferred.
+
+
+## Address-mark filtering and fractional stop intervals
+
+See the [peer and monitor API](spec/peer_modes.md). Runtime qualification is deferred.

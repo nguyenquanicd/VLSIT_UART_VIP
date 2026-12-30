@@ -35,5 +35,7 @@
   "extensions": "Concurrent receive and transmit with independent flow control",
   "profile": "Pattern autobaud, independent TX format and receive mirror",
   "advanced_modes": "Zero-pattern training, break recovery and configurable mirror capacity",
-  "combinations": "Concurrent UART break, CTS timeout and mirror overflow handling"
+  "combinations": "Concurrent UART break, CTS timeout and mirror overflow handling",
+  "peer_features": "Address-mark filtering and fractional stop intervals",
+  "peer_constraints": "Use matching character formats at both ends and allow break duration in stuck-low deadlines."
 }

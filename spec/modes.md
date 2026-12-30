@@ -24,3 +24,8 @@ Design reference — Asynchronous UART project profile. Runtime qualification is
 ## Concurrent UART break, CTS timeout and mirror overflow handling
 
 See the [combined mode API](combinations.md). Runtime qualification is deferred.
+
+
+## Address-mark filtering and fractional stop intervals
+
+See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.

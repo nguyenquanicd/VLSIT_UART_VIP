@@ -36,6 +36,9 @@ interface uart_responder_if  (
   endtask
 
   int unsigned rx_limit=16;
+  bit rx_half_stop,tx_half_stop,multidrop,addressed;
+  bit [7:0] local_address=0,address_mask='1,broadcast_address='1;
+  int unsigned filtered=0;
   bit flow_control,autobaud,mirror_enable;
   bit [31:0] training_word='h55;
   mailbox #(packet) mirror=new(256);
@@ -59,7 +62,7 @@ interface uart_responder_if  (
   endfunction
 
   task automatic idle();
-    rx=1; rts_n=1; stuck_low=0;
+    rx=1; rts_n=1; stuck_low=0; addressed=0;
   endtask
 
   task automatic respond();
@@ -101,7 +104,7 @@ interface uart_responder_if  (
             if(!rose) begin training_timeouts++; wait(tx===1); continue; end
           end else @(posedge tx);
           period_ns=($realtime-t)/(zeros+1);
-          #(period_ns*(bits_per_word+(parity!=0)+stops-zeros-0.5)); autobaud=0;
+          #(period_ns*(bits_per_word+(parity!=0)+stops-zeros-0.5+(rx_half_stop?0.5:0.0))); autobaud=0;
         end
         @(negedge tx); #(period_ns/2);
         if(tx!==0) continue;
@@ -109,6 +112,14 @@ interface uart_responder_if  (
         for(int i=0;i<bits_per_word;i++) begin #(period_ns); v[i]=tx; end
         if(parity) begin #(period_ns); q.code[0]=tx!==parity_bit(v); end
         repeat(stops) begin #(period_ns); if(tx!==1) q.code[1]=1; end
+        if(rx_half_stop) begin #(period_ns/2); if(tx!==1) q.code[1]=1; end
+        if(multidrop) begin
+          if(bits_per_word!=9) $fatal(1,"Multidrop uses a ninth address bit");
+          if(v[8]===1) addressed=q.code==0 &&
+              ((v[7:0]&address_mask)==(local_address&address_mask) || v[7:0]==broadcast_address);
+          if(!addressed) begin filtered++; continue; end
+          q.meta[0]=v[8];
+        end
         q.data.push_back(v);
         if(mirror_enable) begin
           packet copy;
@@ -127,6 +138,11 @@ interface uart_responder_if  (
       forever begin
         packet r;
         replies.get(r); repeat(r.delay_cycles) @(posedge clk);
+        if(r.meta[31] && r.count) begin
+          realtime unit_ns;
+          unit_ns=tx_period_ns>0?tx_period_ns:period_ns;
+          rx=0; #(r.count*unit_ns); rx=1; #(unit_ns);
+        end
         foreach(r.data[i]) begin
           if(flow_control && cts_n!==0) begin
             if(cts_timeout_ns>0) begin
@@ -151,6 +167,7 @@ interface uart_responder_if  (
             for(int j=0;j<width;j++) begin rx=r.data[i][j]; check_bit^=rx; #(delay_ns); end
             if(mode) begin rx=mode==1?check_bit:mode==2?!check_bit:mode==3; #(delay_ns); end
             rx=1; repeat(tx_bits?tx_stops:stops) #(delay_ns);
+            if(tx_half_stop) #(delay_ns/2);
           end
         end
       end
