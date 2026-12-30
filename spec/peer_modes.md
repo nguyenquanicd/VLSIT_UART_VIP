@@ -19,3 +19,7 @@ See [combined transfers](combinations.md), [advanced modes](modes.md), [profile 
 ## Status
 
 Design reference — Asynchronous UART project profile. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.
+
+## Hardware flow control
+
+See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](flow_control.md).

@@ -65,3 +65,7 @@ Call peer.post_key(key,response) or bus.post_key(key,response) before the select
 ### Reset and ownership
 
 Each observation is a packet snapshot with a monotonically increasing ticket and the current reset epoch. The UVM post method copies its argument. Configure flush_on_reset before service to discard pending requests and queued responses at an asserted reset during service. This includes any keyed policies, AXI read replies, UART mirror or USB endpoint queues present in this interface. Configuration tables and mapped storage remain separate. The default retains queued traffic. Direct users can call discard_queued while service is quiescent. Runtime qualification remains deferred.
+
+## Hardware flow control
+
+See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](flow_control.md).

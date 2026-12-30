@@ -3,13 +3,15 @@ interface uart_if(input logic clk, rst_n);
   timeunit 1ns; timeprecision 1ps;
   // Only the active agent calls idle and transfer. Wire inputs to external pins.
   logic tx;
-  wire rx;
+  wire rx,cts_n;
+  logic rts_n=1;
+  modport flow_peer(input tx,rts_n,output rx,cts_n);
   modport peer(input tx, output rx);
   task automatic tick(); @(negedge clk); endtask
   task automatic sample_edge(); @(posedge clk); endtask
 
   task automatic idle();
-    tx='0; tx=1;
+    tx=1; rts_n=1;
   endtask
   task automatic transfer(
     input bit [7:0] data,
@@ -28,7 +30,7 @@ interface uart_if(input logic clk, rst_n);
   endtask
   clocking mon @(posedge clk);
     default input #1step;
-    input rst_n, tx, rx;
+    input rst_n, tx, rx, cts_n, rts_n;
   endclocking
   uart_checker u_checker (.*);
   `include "uart_block.svh"

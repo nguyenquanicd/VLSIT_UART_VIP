@@ -67,3 +67,7 @@ See [sequence classes and monitor coverage](spec/stimulus.md). Runtime qualifica
 ## Sequenced operations
 
 See [multi-step UVM operations](spec/services.md) for command fields and an example.
+
+## Hardware flow control
+
+See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](spec/flow_control.md).

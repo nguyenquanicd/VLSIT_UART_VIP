@@ -38,3 +38,7 @@ Design reference — Asynchronous UART project profile. Runtime qualification is
 ## Independent TX and RX decoding
 
 Set separate_rx_format to 1 and supply rx_bits, rx_divisor, rx_parity and rx_stops. TX retains the monitor settings. Both lines latch format at the falling start edge and expire independently. Each record carries data_bits, parity_mode, stop_count and ticks_per_bit. Unknown center samples are malformed. Break detection requires continuous low through the final stop sample. Coverage crosses direction with character format.
+
+## Hardware flow control
+
+See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](flow_control.md).

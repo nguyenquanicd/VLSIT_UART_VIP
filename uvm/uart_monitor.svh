@@ -9,7 +9,8 @@ class uart_transfer extends uvm_sequence_item;
   logic parity_bit;
   bit parity_error;
   bit framing_error;
-  bit break_seen;
+  bit break_seen,half_stop;
+  logic permission_n;
   int unsigned data_bits,stop_count,parity_mode,ticks_per_bit;
   string reason;
   `uvm_object_utils(uart_transfer)
@@ -31,6 +32,7 @@ class uart_transfer extends uvm_sequence_item;
     parity_error=source.parity_error;
     framing_error=source.framing_error;
     break_seen=source.break_seen;
+    half_stop=source.half_stop; permission_n=source.permission_n;
     data_bits=source.data_bits;
     stop_count=source.stop_count;
     parity_mode=source.parity_mode;
@@ -49,6 +51,7 @@ class uart_transfer extends uvm_sequence_item;
     if(parity_bit!==other.parity_bit) return 0;
     if(parity_error!==other.parity_error) return 0;
     if(framing_error!==other.framing_error) return 0;
+    if(half_stop!=other.half_stop || permission_n!==other.permission_n) return 0;
     if(break_seen!==other.break_seen) return 0;
     return 1;
   endfunction
@@ -67,7 +70,7 @@ class uart_transfer extends uvm_sequence_item;
     text={text,$sformatf(" break_seen=%0h",break_seen)};
     text={text," ",reason};
     text={text,$sformatf(" data_bits=%0d",data_bits)};
-    text={text,$sformatf(" stop_count=%0d",stop_count)};
+    text={text,$sformatf(" stop_count=%0d half_stop=%b permission_n=%b",stop_count,half_stop,permission_n)};
     text={text,$sformatf(" parity_mode=%0d",parity_mode)};
     text={text,$sformatf(" ticks_per_bit=%0d",ticks_per_bit)};
     return text;
@@ -87,6 +90,8 @@ class uart_transfer extends uvm_sequence_item;
     recorder.record_field("break_seen",break_seen,$bits(break_seen),UVM_HEX);
     recorder.record_field("data_bits",data_bits,32,UVM_DEC);
     recorder.record_field("stop_count",stop_count,32,UVM_DEC);
+    recorder.record_field("half_stop",half_stop,1,UVM_BIN);
+    recorder.record_field("permission_n",permission_n,1,UVM_BIN);
     recorder.record_field("parity_mode",parity_mode,32,UVM_DEC);
     recorder.record_field("ticks_per_bit",ticks_per_bit,32,UVM_DEC);
     recorder.record_string("reason",reason);
@@ -168,6 +173,7 @@ class uart_monitor extends uvm_monitor;
       pkt.stamp=$time;
       pkt.tx=cfg.vif.mon.tx;
       pkt.rx=cfg.vif.mon.rx;
+      pkt.rts_n=cfg.vif.mon.rts_n; pkt.cts_n=cfg.vif.mon.cts_n;
       decode_step(pkt);
       samples.write(pkt);
     end
@@ -194,7 +200,7 @@ class uart_monitor extends uvm_monitor;
     foreach(chars[i]) begin chars[i]=null; previous[i]=1; end
   endfunction
 
-  function void sample_line(int n,logic level);
+  function void sample_line(int n,logic level,permission_n);
     int width,parity_count;
     logic expected,old;
     old=previous[n]; previous[n]=level;
@@ -205,6 +211,8 @@ class uart_monitor extends uvm_monitor;
       chars[n]=begin_transfer("character"); chars[n].receive=n;
       chars[n].data_bits=rx_override?cfg.rx_bits:cfg.monitor_bits;
       chars[n].stop_count=rx_override?cfg.rx_stops:cfg.monitor_stops;
+      chars[n].half_stop=rx_override?cfg.rx_half_stop:cfg.monitor_half_stop;
+      chars[n].permission_n=permission_n;
       chars[n].parity_mode=rx_override?cfg.rx_parity:cfg.monitor_parity;
       chars[n].ticks_per_bit=rx_override?cfg.rx_divisor:cfg.monitor_divisor;
       continuous_low[n]=1;
@@ -233,7 +241,9 @@ class uart_monitor extends uvm_monitor;
       chars[n].parity_bit=level; chars[n].parity_error=$isunknown(expected) || level!==expected;
     end else begin
       chars[n].framing_error|=level!==1;
-      if(position[n]+1==width+parity_count+chars[n].stop_count) begin
+      if(chars[n].half_stop && position[n]+1==width+parity_count+chars[n].stop_count)
+        delay_ticks[n]=chars[n].ticks_per_bit/2+chars[n].ticks_per_bit/4;
+      else if(position[n]+1==width+parity_count+chars[n].stop_count+chars[n].half_stop) begin
         chars[n].break_seen=continuous_low[n];
         publish(chars[n]); chars[n]=null;
       end
@@ -242,6 +252,6 @@ class uart_monitor extends uvm_monitor;
   endfunction
   function void decode_step(uart_sample p);
 
-    sample_line(0,p.tx); sample_line(1,p.rx);
+    sample_line(0,p.tx,p.cts_n); sample_line(1,p.rx,p.rts_n);
   endfunction
 endclass

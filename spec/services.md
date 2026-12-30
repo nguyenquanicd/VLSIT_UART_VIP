@@ -33,3 +33,7 @@ Each service uses the existing active driver's hooks and watchdog. Configure all
 
 
 Runtime qualification remains deferred.
+
+## Hardware flow control
+
+See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](flow_control.md).

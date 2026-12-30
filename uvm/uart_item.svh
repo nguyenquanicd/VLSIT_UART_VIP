@@ -136,6 +136,7 @@ class uart_sample extends uvm_sequence_item;
   `uvm_object_utils(uart_sample)
   logic tx;
   logic rx;
+  logic rts_n,cts_n;
   time stamp;
   function new(string name="uart_sample"); super.new(name); endfunction
 endclass

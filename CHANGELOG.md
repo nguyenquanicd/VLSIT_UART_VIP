@@ -64,3 +64,7 @@ Runtime qualification remains deferred.
 Key by the received word including a ninth bit when configured. Each error-free character passing address filtering moves one matching policy to the transmit queue. Existing queued transmissions take precedence.
 
 See [response policy and reset behavior](spec/responder.md).
+
+## Hardware flow control
+
+See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](spec/flow_control.md).

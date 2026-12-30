@@ -53,11 +53,35 @@ interface uart_responder_if  (
     else if(!replies.try_get(p)) p=new();
   endtask
 
+  bit flow_control,autobaud,mirror_enable;
   int unsigned rx_limit=16;
+  // Optional application FIFO, independent of the analysis mailbox.
+  packet rx_fifo[$];
+  int unsigned fifo_depth,stop_level,resume_level,overruns,ignored_rts;
+  bit overwrite_oldest;
+  function automatic bit configure_fifo(input int unsigned depth,high_mark,low_mark,
+                                         input bit overwrite=0);
+    if(running || rx_fifo.size() || !depth || !high_mark || high_mark>depth ||
+       low_mark>=high_mark) return 0;
+    fifo_depth=depth; stop_level=high_mark; resume_level=low_mark;
+    overwrite_oldest=overwrite; return 1;
+  endfunction
+  function automatic void refresh_rts();
+    if(rst_n!==1) rts_n=1;
+    else if(!flow_control) rts_n=0;
+    else if(fifo_depth) begin
+      if(rx_fifo.size()>=stop_level) rts_n=1;
+      else if(rx_fifo.size()<=resume_level) rts_n=0;
+    end else rts_n=rx_limit!=0 && requests.num()>=rx_limit;
+  endfunction
+  function automatic bit take_rx(output packet item);
+    item=null;
+    if(!rx_fifo.size()) return 0;
+    item=rx_fifo.pop_front(); refresh_rts(); return 1;
+  endfunction
   bit rx_half_stop,tx_half_stop,multidrop,addressed;
   bit [7:0] local_address=0,address_mask='1,broadcast_address='1;
   int unsigned filtered=0;
-  bit flow_control,autobaud,mirror_enable;
   bit [31:0] training_word='h55;
   mailbox #(packet) mirror=new(256);
   bit drop_oldest=0,stuck_low=0;
@@ -81,10 +105,13 @@ interface uart_responder_if  (
 
   task automatic idle();
     rx=1; rts_n=1; stuck_low=0; addressed=0;
+    rx_fifo.delete();
   endtask
 
   task automatic respond();
+    refresh_rts();
     fork
+      forever begin @(posedge clk); refresh_rts(); end
       forever begin
         wait(tx===0);
         if(max_low_ns>0) begin
@@ -99,7 +126,7 @@ interface uart_responder_if  (
       end
       forever begin
         packet q; logic [31:0] v;
-        rts_n=0;
+        bit throttled;
         if(autobaud) begin
           realtime t;
           int zeros;
@@ -124,21 +151,28 @@ interface uart_responder_if  (
           period_ns=($realtime-t)/(zeros+1);
           #(period_ns*(bits_per_word+(parity!=0)+stops-zeros-0.5+(rx_half_stop?0.5:0.0))); autobaud=0;
         end
-        @(negedge tx); #(period_ns/2);
+        @(negedge tx); throttled=flow_control && rts_n; #(period_ns/2);
         if(tx!==0) continue;
-        q=new(); v=0;
+        if(throttled) ignored_rts++;
+        q=new(); v=0; q.meta[1]=throttled;
         for(int i=0;i<bits_per_word;i++) begin #(period_ns); v[i]=tx; end
         if(parity) begin #(period_ns); q.code[0]=tx!==parity_bit(v); end
         repeat(stops) begin #(period_ns); if(tx!==1) q.code[1]=1; end
-        if(rx_half_stop) begin #(period_ns/2); if(tx!==1) q.code[1]=1; end
+        if(rx_half_stop) begin #(period_ns*0.75); if(tx!==1) q.code[1]=1; end
+        if($isunknown(v)) q.code[2]=1;
         if(multidrop) begin
+          if($isunknown(v[8])) addressed=0;
           if(bits_per_word!=9) $fatal(1,"Multidrop uses a ninth address bit");
           if(v[8]===1) addressed=q.code==0 &&
               ((v[7:0]&address_mask)==(local_address&address_mask) || v[7:0]==broadcast_address);
           if(!addressed) begin filtered++; continue; end
           q.meta[0]=v[8];
         end
-        q.data.push_back(v);
+        q.data.push_back(v); q.count=1;
+        if(fifo_depth && rx_fifo.size()>=fifo_depth) begin
+          overruns++; q.code[3]=1;
+          if(overwrite_oldest) void'(rx_fifo.pop_front());
+        end
         if(mirror_enable) begin
           packet copy;
           copy=new q;
@@ -154,9 +188,11 @@ interface uart_responder_if  (
             replies.put(response);
         end
         notify_request(q);
-        if(flow_control && rx_limit && requests.num()>=rx_limit) begin
-          rts_n=1; do @(posedge clk); while(requests.num()>=rx_limit);
+        if(fifo_depth && rx_fifo.size()<fifo_depth) begin
+          packet queued;
+          queued=new q; rx_fifo.push_back(queued);
         end
+        refresh_rts();
       end
       forever begin
         packet r;
