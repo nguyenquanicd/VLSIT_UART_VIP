@@ -6,7 +6,7 @@ The peer runs separate workers. Post transmit characters to replies at any time,
 
 ## Integration limits
 
-The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.
+Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters.
 
 Use the updated sim/uart_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
 
@@ -29,3 +29,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Zero-pattern training, break recovery and configurable mirror capacity
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## Concurrent UART break, CTS timeout and mirror overflow handling
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

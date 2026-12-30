@@ -25,3 +25,8 @@ See the [profile API and configuration](spec/profiles.md). Runtime qualification
 ## Zero-pattern training, break recovery and configurable mirror capacity
 
 See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.
+
+
+## Concurrent UART break, CTS timeout and mirror overflow handling
+
+See the [combined mode API](spec/combinations.md). Runtime qualification is deferred.

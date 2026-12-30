@@ -6,7 +6,7 @@ Set training_word before enabling autobaud. The first low run covers start and t
 
 ## Integration
 
-The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.
+Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters.
 
 Use sim/uart_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
 
@@ -24,3 +24,8 @@ Design reference — Asynchronous UART project profile. Runtime qualification is
 ## Zero-pattern training, break recovery and configurable mirror capacity
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## Concurrent UART break, CTS timeout and mirror overflow handling
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

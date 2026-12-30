@@ -39,7 +39,9 @@ interface uart_responder_if  (
   bit flow_control,autobaud,mirror_enable;
   bit [31:0] training_word='h55;
   mailbox #(packet) mirror=new(256);
-  realtime max_training_ns=0;
+  bit drop_oldest=0,stuck_low=0;
+  realtime max_training_ns=0,max_low_ns=0,cts_timeout_ns=0;
+  int unsigned stuck_count=0,cts_timeouts=0;
   int unsigned training_timeouts=0;
   function automatic void mirror_depth(int unsigned depth);
     if(mirror.num()!=0 || running) $fatal(1,"Configure an empty mirror before serve");
@@ -57,11 +59,23 @@ interface uart_responder_if  (
   endfunction
 
   task automatic idle();
-    rx=1; rts_n=1;
+    rx=1; rts_n=1; stuck_low=0;
   endtask
 
   task automatic respond();
     fork
+      forever begin
+        wait(tx===0);
+        if(max_low_ns>0) begin
+          fork
+            wait(tx!==0);
+            #(max_low_ns);
+          join_any
+          disable fork;
+          if(tx===0) begin stuck_low=1; stuck_count++; end
+        end
+        wait(tx!==0); stuck_low=0;
+      end
       forever begin
         packet q; logic [31:0] v;
         rts_n=0;
@@ -99,7 +113,11 @@ interface uart_responder_if  (
         if(mirror_enable) begin
           packet copy;
           copy=new q;
-          if(!mirror.try_put(copy)) mirror_drops++;
+          if(!mirror.try_put(copy)) begin
+            packet discarded;
+            mirror_drops++;
+            if(drop_oldest && mirror.try_get(discarded)) void'(mirror.try_put(copy));
+          end
         end
         requests.put(q);
         if(flow_control && rx_limit && requests.num()>=rx_limit) begin
@@ -110,7 +128,18 @@ interface uart_responder_if  (
         packet r;
         replies.get(r); repeat(r.delay_cycles) @(posedge clk);
         foreach(r.data[i]) begin
-          if(flow_control) wait(cts_n===0);
+          if(flow_control && cts_n!==0) begin
+            if(cts_timeout_ns>0) begin
+              fork begin
+                fork
+                  wait(cts_n===0);
+                  #(cts_timeout_ns);
+                join_any
+                disable fork;
+              end join
+              if(cts_n!==0) begin cts_timeouts++; break; end
+            end else wait(cts_n===0);
+          end
           begin
             int width,mode;
             realtime delay_ns;

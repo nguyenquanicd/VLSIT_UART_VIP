@@ -1,0 +1,21 @@
+# UART · Concurrent UART break, CTS timeout and mirror overflow handling
+
+## Usage
+
+Set max_low_ns to flag stuck_low and increment stuck_count independently of autobaud. A positive cts_timeout_ns abandons the unsent remainder of the current reply on timeout and increments cts_timeouts. Use mirror_depth with drop_oldest to retain the newest packets. Zero timeouts preserve indefinite waiting.
+
+## Integration
+
+Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters.
+
+Use sim/uart_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
+
+## Implementation
+
+- [hdl/uart_responder_if.sv](../hdl/uart_responder_if.sv)
+
+See [advanced modes](modes.md), [profile API](profiles.md), [earlier extensions](extensions.md), [responder](responder.md) and [transfer tasks](block_api.md).
+
+## Status
+
+Design reference — Asynchronous UART project profile. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.

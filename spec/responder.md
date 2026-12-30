@@ -22,7 +22,7 @@ Configure period_ns or enable autobaud. Match the block API parity encodings. Th
 
 ## Limits
 
-The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs. See [extension API](extensions.md) for details. No qualification results.
+Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
@@ -44,3 +44,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Zero-pattern training, break recovery and configurable mirror capacity
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## Concurrent UART break, CTS timeout and mirror overflow handling
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

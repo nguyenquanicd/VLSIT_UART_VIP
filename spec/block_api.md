@@ -24,7 +24,7 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 Flow-controlled UART reply with fractional timing and autobaud. The responder captures characters while processing the queued reply stream. Configure idle-high TX and RX and a 0x55 training character for autobaud.
 
-The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs. See [responder usage](responder.md).
+Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters. See [responder usage](responder.md).
 
 
 ## Extended profile
@@ -40,3 +40,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Zero-pattern training, break recovery and configurable mirror capacity
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## Concurrent UART break, CTS timeout and mirror overflow handling
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

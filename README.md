@@ -26,7 +26,7 @@ UART peer with sync-byte autobaud, fractional timing, active-low CTS/RTS and fra
 
 The responder captures characters while processing the queued reply stream. Configure idle-high TX and RX and a 0x55 training character for autobaud.
 
-**Current limits** — The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.
+**Current limits** — Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters.
 
 
 ## Extended profile
@@ -42,3 +42,8 @@ See the [profile API and configuration](spec/profiles.md). Runtime qualification
 ## Zero-pattern training, break recovery and configurable mirror capacity
 
 See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.
+
+
+## Concurrent UART break, CTS timeout and mirror overflow handling
+
+See the [combined mode API](spec/combinations.md). Runtime qualification is deferred.

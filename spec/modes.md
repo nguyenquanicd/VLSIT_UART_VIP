@@ -6,7 +6,7 @@ Set training_word to zero for training against the first high parity or stop bit
 
 ## Integration
 
-The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.
+Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters.
 
 Use sim/uart_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
 
@@ -19,3 +19,8 @@ See [profile API](profiles.md), [earlier extensions](extensions.md), [responder]
 ## Status
 
 Design reference — Asynchronous UART project profile. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.
+
+
+## Concurrent UART break, CTS timeout and mirror overflow handling
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

@@ -3,7 +3,7 @@
   "tag": "uart",
   "protocol": "UART",
   "scope": "5\u20139 bit transmit and center-sampled receive, even/odd/mark/space parity, 1/2 stop bits and break",
-  "deferred": "The peer must eventually return to idle. An unbounded mirror requires an active consumer for long runs.",
+  "deferred": "Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters.",
   "outputs": {
     "tx": 1
   },
@@ -34,5 +34,6 @@
   "role_extension": "Flow-controlled UART reply with fractional timing and autobaud",
   "extensions": "Concurrent receive and transmit with independent flow control",
   "profile": "Pattern autobaud, independent TX format and receive mirror",
-  "advanced_modes": "Zero-pattern training, break recovery and configurable mirror capacity"
+  "advanced_modes": "Zero-pattern training, break recovery and configurable mirror capacity",
+  "combinations": "Concurrent UART break, CTS timeout and mirror overflow handling"
 }
