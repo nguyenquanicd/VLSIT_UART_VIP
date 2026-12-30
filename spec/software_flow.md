@@ -49,3 +49,7 @@ Runtime qualification remains pending.
 ## Continuous reception
 
 See [continuous UART reception](continuous_rx.md) for persistent XON/XOFF state, timestamped readback and FIFO watermarks between calls.
+
+## UART sampling
+
+See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.

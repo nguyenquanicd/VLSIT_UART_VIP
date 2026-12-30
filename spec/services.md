@@ -45,3 +45,7 @@ See [XON and XOFF](software_flow.md) for uart_xon_duplex_seq, FIFO-driven contro
 ## Continuous reception
 
 See [continuous UART reception](continuous_rx.md) for persistent XON/XOFF state, timestamped readback and FIFO watermarks between calls.
+
+## UART sampling
+
+See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.

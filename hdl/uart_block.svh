@@ -1,6 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
 
+bit majority_rx;
+longint unsigned noisy_samples;
+task automatic receive_sample(input int unsigned interval,input bit first_sample,
+    input bit falling,output logic result);
+  logic a,b,c;
+  if(!majority_rx) begin
+    repeat(interval) begin if(falling) tick(); else sample_edge(); end
+    result=rx; return;
+  end
+  // The previous decision returned one tick after the nominal center.
+  repeat(interval-(first_sample?1:2)) begin if(falling) tick(); else sample_edge(); end
+  a=rx;
+  if(falling) tick(); else sample_edge();
+  b=rx;
+  if(falling) tick(); else sample_edge();
+  c=rx;
+  if(a!==b || b!==c) noisy_samples++;
+  result=uart_chk_pkg::majority(a,b,c);
+endtask
+
 task automatic transfer_block(
   input int unsigned receive_en, divisor, bits_per_word, parity, stops, break_bits,
   inout logic [31:0] words[$],
@@ -10,8 +30,9 @@ task automatic transfer_block(
 );
   status=0; responses.delete();
   begin : execute_block
-  bit p;
+  logic p,observed;
   logic [31:0] errors;
+  if(receive_en && majority_rx && divisor<8) begin status=1; return; end
   if(bits_per_word<5 || bits_per_word>9 || divisor<2 || parity>4 || !(stops inside {1,2})) begin status=1; return; end
   if(break_bits && !receive_en) begin tx=0; repeat(break_bits) repeat(divisor) tick(); tx=1; repeat(divisor) tick(); end
   foreach(words[i]) begin
@@ -19,23 +40,23 @@ task automatic transfer_block(
     if(receive_en) begin
       do begin
         while(rx!==0) tick();
-        repeat(divisor/2) tick();
-      end while(rx!==0);
+        receive_sample(divisor/2,1,1,observed);
+      end while(observed!==0);
       words[i]=0;
     end else begin tx=0; repeat(divisor) tick(); end
     for(int j=0;j<bits_per_word;j++) begin
-      if(receive_en) begin repeat(divisor) tick(); words[i][j]=rx; if($isunknown(rx)) errors[2]=1; end
+      if(receive_en) begin receive_sample(divisor,0,1,observed); words[i][j]=observed; if($isunknown(observed)) errors[2]=1; end
       else begin tx=words[i][j]; repeat(divisor) tick(); end
       p^=words[i][j];
     end
     if(parity) begin
       if(parity==2) p=!p;
       if(parity>=3) p=parity==3;
-      if(receive_en) begin repeat(divisor) tick(); errors[0]=rx!==p; end
+      if(receive_en) begin receive_sample(divisor,0,1,observed); errors[0]=$isunknown(p) || observed!==p; end
       else begin tx=p; repeat(divisor) tick(); end
     end
     repeat(stops) begin
-      if(receive_en) begin repeat(divisor) tick(); if(rx!==1) errors[1]=1; end
+      if(receive_en) begin receive_sample(divisor,0,1,observed); if(observed!==1) errors[1]=1; end
       else begin tx=1; repeat(divisor) tick(); end
     end
     responses.push_back(errors);
@@ -52,7 +73,7 @@ task automatic duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stops,bre
   logic [31:0] tx_data[$],tx_flags[$],empty[$];
   int unsigned tx_rc,rx_rc;
   tx_data=outgoing; incoming.delete(); errors.delete(); status=1;
-  if(tx_ticks<2 || rx_ticks<2 || tx_bits<5 || tx_bits>9 || rx_bits<5 || rx_bits>9 ||
+  if(tx_ticks<2 || rx_ticks<(majority_rx?8:2) || tx_bits<5 || tx_bits>9 || rx_bits<5 || rx_bits>9 ||
      tx_parity>4 || rx_parity>4 || !(tx_stops inside {1,2}) || !(rx_stops inside {1,2})) return;
   repeat(rx_count) incoming.push_back(0);
   fork
@@ -69,20 +90,30 @@ task automatic capture_flow_word(input int unsigned rx_ticks,rx_bits,rx_parity,
     rx_stop_halves,start_budget,inout bit need_idle,ref bit sampling,output bit started,
     output logic [31:0] word_value,err);
   int unsigned waited,low_samples;
-  logic expected;
+  logic expected,observed,prev1,prev2;
   waited=0; low_samples=0; started=0; sampling=0;
   while(waited<start_budget) begin
     sample_edge(); waited++;
     if(rx===1) need_idle=0;
-    sampling=!need_idle && rx===0;
-    if(!sampling) low_samples=0;
-    else if(++low_samples>rx_ticks/2) begin started=1; break; end
+    if(majority_rx) begin
+      if(!sampling && !need_idle && rx===0) begin sampling=1; low_samples=0; end
+      if(sampling && low_samples++==rx_ticks/2+1) begin
+        if(prev2!==prev1 || prev1!==rx) noisy_samples++;
+        if(uart_chk_pkg::majority(prev2,prev1,rx)===0) begin started=1; break; end
+        sampling=0;
+      end
+      prev2=prev1; prev1=rx;
+    end else begin
+      sampling=!need_idle && rx===0;
+      if(!sampling) low_samples=0;
+      else if(++low_samples>rx_ticks/2) begin started=1; break; end
+    end
   end
-  if(!started) return;
+  if(!started) begin sampling=0; return; end
   word_value=0; err=0;
   for(int j=0;j<rx_bits;j++) begin
-    repeat(rx_ticks) sample_edge(); word_value[j]=rx;
-    if($isunknown(rx)) err[2]=1;
+    receive_sample(rx_ticks,0,0,observed); word_value[j]=observed;
+    if($isunknown(observed)) err[2]=1;
   end
   if(rx_parity) begin
     expected=^word_value;
@@ -91,18 +122,18 @@ task automatic capture_flow_word(input int unsigned rx_ticks,rx_bits,rx_parity,
       3: expected=1;
       4: expected=0;
     endcase
-    repeat(rx_ticks) sample_edge();
-    err[0]=$isunknown(expected) || rx!==expected;
+    receive_sample(rx_ticks,0,0,observed);
+    err[0]=$isunknown(expected) || observed!==expected;
   end
   repeat(rx_stop_halves/2) begin
-    repeat(rx_ticks) sample_edge();
-    if(rx!==1) err[1]=1;
+    receive_sample(rx_ticks,0,0,observed);
+    if(observed!==1) err[1]=1;
   end
   if(rx_stop_halves==3) begin
-    repeat(rx_ticks/2+rx_ticks/4) sample_edge();
-    if(rx!==1) err[1]=1;
+    receive_sample(rx_ticks/2+rx_ticks/4,0,0,observed);
+    if(observed!==1) err[1]=1;
   end
-  need_idle=rx!==1; sampling=0;
+  need_idle=observed!==1; sampling=0;
 endtask
 
 task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
@@ -116,7 +147,7 @@ task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop
      (outgoing.size() && (!cts_budget || tx_ticks<2 || tx_bits<5 || tx_bits>9 ||
          tx_parity>4 || !(tx_stop_halves inside {2,3,4}) ||
          (tx_stop_halves==3 && tx_ticks%2))) ||
-     (rx_count && (!start_budget || rx_ticks<2 || rx_bits<5 || rx_bits>9 ||
+     (rx_count && (!start_budget || rx_ticks<(majority_rx?8:2) || rx_bits<5 || rx_bits>9 ||
          rx_parity>4 || !(rx_stop_halves inside {2,3,4}) ||
          (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2))))) return;
   tx=1; rts_n=rx_count==0;
@@ -215,7 +246,7 @@ task automatic start_xon_capture(input int unsigned rx_ticks,rx_bits,rx_parity,r
   status=1;
   if(xon_capturing || rst_n!==1 || rx!==1 || !depth || !high_mark ||
      high_mark>depth || low_mark>=high_mark || xon==xoff || (xon>>rx_bits) ||
-     (xoff>>rx_bits) || !(rx_bits inside {[5:9]}) || rx_ticks<2 || rx_parity>4 ||
+     (xoff>>rx_bits) || !(rx_bits inside {[5:9]}) || rx_ticks<(majority_rx?8:2) || rx_parity>4 ||
      !(rx_stop_halves inside {2,3,4}) ||
      (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2))) return;
   listen_ticks=rx_ticks; listen_bits=rx_bits; listen_parity=rx_parity;
@@ -271,7 +302,7 @@ task automatic run_xon_window(input bit retain,input int unsigned tx_ticks,tx_bi
   status=1; sent=0; paused_ticks=0; quiet=0;
   incoming.delete(); errors.delete(); controls.delete();
   if(!wait_budget || xon==xoff || (!outgoing.size() && !rx_count) ||
-     !(rx_bits inside {[5:9]}) || rx_ticks<2 || rx_parity>4 ||
+     !(rx_bits inside {[5:9]}) || rx_ticks<(majority_rx?8:2) || rx_parity>4 ||
      !(rx_stop_halves inside {2,3,4}) || (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2)) ||
      (outgoing.size() && (!(tx_bits inside {[5:9]}) || tx_ticks<2 || tx_parity>4 ||
       !(tx_stop_halves inside {2,3,4}) || (tx_stop_halves==3 && tx_ticks%2)))) return;

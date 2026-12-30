@@ -49,3 +49,7 @@ Status 0 indicates success, 1 a configuration or state error, 2 a damaged receiv
 uart_xon_duplex_seq uses the same running receiver if the receive format and control values match. It drains existing records and new arrivals, separating controls from data. A zero tail interval permits returning during a frame. That frame stays with the receiver and can be read on the next call. Duplex consumption omits timestamps and leaves the loss counter for explicit readback. Do not run another queue consumer concurrently. The hardware-only flow_duplex command rejects an active continuous receiver. Legacy raw transmit calls do not enforce software pause.
 
 Source implementation only. Runtime qualification remains pending.
+
+## UART sampling
+
+See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.

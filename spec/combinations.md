@@ -24,3 +24,7 @@ Design reference — Asynchronous UART project profile. Runtime qualification is
 ## Address-mark filtering and fractional stop intervals
 
 See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.
+
+## UART sampling
+
+See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.

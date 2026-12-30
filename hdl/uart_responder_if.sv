@@ -194,6 +194,22 @@ interface uart_responder_if  (
     end
   endtask
 
+  // Zero keeps the original center sample. A positive value specifies
+  // samples per bit and defines spacing between the three observations.
+  int unsigned vote_divisor;
+  longint unsigned noisy_samples;
+  task automatic observe(input realtime distance,input bit first_sample,
+                         output logic result);
+    realtime step_ns;
+    logic a,b,c;
+    if(!vote_divisor) begin #(distance); result=tx; return; end
+    step_ns=period_ns/vote_divisor;
+    #(distance-(first_sample?step_ns:2*step_ns)); a=tx;
+    #(step_ns); b=tx;
+    #(step_ns); c=tx;
+    if(a!==b || b!==c) noisy_samples++;
+    result=uart_chk_pkg::majority(a,b,c);
+  endtask
   task automatic respond();
     refresh_rts();
     fork
@@ -213,6 +229,7 @@ interface uart_responder_if  (
       forever begin
         packet q; logic [31:0] v;
         bit throttled;
+        logic observed;
         if(autobaud) begin
           realtime t;
           int zeros;
@@ -237,14 +254,20 @@ interface uart_responder_if  (
           period_ns=($realtime-t)/(zeros+1);
           #(period_ns*(bits_per_word+(parity!=0)+stops-zeros-0.5+(rx_half_stop?0.5:0.0))); autobaud=0;
         end
-        @(negedge tx); throttled=flow_control && rts_n; #(period_ns/2);
-        if(tx!==0) continue;
+        if(vote_divisor && (vote_divisor<8 || period_ns/vote_divisor<0.001))
+          $fatal(1,"UART voting requires eight or more samples per bit and at least 1 ps spacing");
+        @(negedge tx); throttled=flow_control && rts_n;
+        observe(period_ns/2,1,observed);
+        if(observed!==0) continue;
         if(throttled) ignored_rts++;
         q=new(); v=0; q.meta[1]=throttled;
-        for(int i=0;i<bits_per_word;i++) begin #(period_ns); v[i]=tx; end
-        if(parity) begin #(period_ns); q.code[0]=tx!==parity_bit(v); end
-        repeat(stops) begin #(period_ns); if(tx!==1) q.code[1]=1; end
-        if(rx_half_stop) begin #(period_ns*0.75); if(tx!==1) q.code[1]=1; end
+        for(int i=0;i<bits_per_word;i++) begin observe(period_ns,0,observed); v[i]=observed; end
+        if(parity) begin
+          observe(period_ns,0,observed);
+          q.code[0]=$isunknown(parity_bit(v)) || observed!==parity_bit(v);
+        end
+        repeat(stops) begin observe(period_ns,0,observed); if(observed!==1) q.code[1]=1; end
+        if(rx_half_stop) begin observe(period_ns*0.75,0,observed); if(observed!==1) q.code[1]=1; end
         if($isunknown(v)) q.code[2]=1;
         if(software_flow && !q.code && (v==xon || v==xoff)) begin
           remote_paused=v==xoff;

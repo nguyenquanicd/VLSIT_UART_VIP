@@ -195,7 +195,8 @@ class uart_monitor extends uvm_monitor;
   endtask
 
   transfer_t chars[2];
-  logic previous[2];
+  logic previous[2],older[2];
+  longint unsigned noisy_samples[2];
   int position[2],delay_ticks[2];
   bit continuous_low[2];
   function void timed_out(transfer_t item);
@@ -217,8 +218,10 @@ class uart_monitor extends uvm_monitor;
 
   function void sample_line(int n,logic level,permission_n);
     int width,parity_count;
-    logic expected,old;
-    old=previous[n]; previous[n]=level;
+    logic expected,old,early;
+    bit voting;
+    voting=n?cfg.majority_rx:cfg.majority_tx;
+    early=older[n]; old=previous[n]; older[n]=old; previous[n]=level;
     if(chars[n]==null) begin
       bit rx_override;
       if(old!==1 || level!==0) return;
@@ -233,12 +236,16 @@ class uart_monitor extends uvm_monitor;
       chars[n].ticks_per_bit=rx_override?cfg.rx_divisor:cfg.monitor_divisor;
       continuous_low[n]=1;
       chars[n].words.push_back(0);
-      position[n]=-1; delay_ticks[n]=chars[n].ticks_per_bit/2;
+      position[n]=-1; delay_ticks[n]=chars[n].ticks_per_bit/2+voting;
     end else delay_ticks[n]--;
     continuous_low[n]&=level===0;
     width=chars[n].data_bits; parity_count=chars[n].parity_mode!=0;
     if(delay_ticks[n]>0) return;
     delay_ticks[n]=chars[n].ticks_per_bit;
+    if(voting) begin
+      if(early!==old || old!==level) noisy_samples[n]++;
+      level=uart_chk_pkg::majority(early,old,level);
+    end
     if($isunknown(level)) begin
       chars[n].malformed=1; chars[n].reason="unknown sample";
     end

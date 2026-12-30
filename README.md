@@ -79,3 +79,7 @@ See [XON and XOFF](spec/software_flow.md) for uart_xon_duplex_seq, FIFO-driven c
 ## Continuous reception
 
 See [continuous UART reception](spec/continuous_rx.md) for persistent XON/XOFF state, timestamped readback and FIFO watermarks between calls.
+
+## UART sampling
+
+See [three-sample reception](spec/sampling.md) for clocked and real-time voting, error handling and disagreement counters.

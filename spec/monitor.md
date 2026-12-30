@@ -46,3 +46,7 @@ See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](f
 ## Software flow control
 
 See [XON and XOFF](software_flow.md) for uart_xon_duplex_seq, FIFO-driven controls, CTS interaction and monitor annotations.
+
+## UART sampling
+
+See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.

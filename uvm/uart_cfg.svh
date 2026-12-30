@@ -5,7 +5,7 @@ class uart_cfg extends uvm_object;
   int unsigned max_cycles=200000;
 
   bit separate_rx_format=0;
-  bit monitor_xon;
+  bit monitor_xon,majority_tx,majority_rx;
   byte unsigned xon=8'h11,xoff=8'h13;
   bit monitor_half_stop,rx_half_stop;
   int unsigned rx_divisor=16,rx_bits=8,rx_parity=0,rx_stops=1;
@@ -13,6 +13,9 @@ class uart_cfg extends uvm_object;
   int unsigned drain_time_ns=0,decode_limit=200000;
   bit trace_en=0,en_monitor_ap=1,en_cov=1;
   virtual function void validate();
+    if((majority_tx && monitor_divisor<8) ||
+       (majority_rx && (separate_rx_format?rx_divisor:monitor_divisor)<8))
+      `uvm_fatal("UART_SAMPLE","Voting requires at least eight reference ticks per bit")
     if(monitor_xon && (xon==xoff || (xon>>monitor_bits) || (xoff>>monitor_bits) ||
        (separate_rx_format && ((xon>>rx_bits) || (xoff>>rx_bits)))))
       `uvm_fatal("UART_FLOW","Invalid software flow characters")
