@@ -156,55 +156,6 @@ task automatic capture_flow_word(input int unsigned rx_ticks,rx_bits,rx_parity,
                        need_idle,sampling,started,word_value,err,0,ignored);
 endtask
 
-task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
-    input logic [31:0] outgoing[$],input int unsigned rx_ticks,rx_bits,rx_parity,
-    rx_stop_halves,rx_count,cts_budget,start_budget,
-    output logic [31:0] incoming[$],errors[$],output int unsigned sent,tx_status,rx_status,status);
-  logic [31:0] single_word[$],flags[$],unused[$];
-  sent=0; tx_status=0; rx_status=0; status=1;
-  incoming.delete(); errors.delete();
-  if(xon_capturing || (!outgoing.size() && !rx_count) ||
-     (outgoing.size() && (!cts_budget || tx_ticks<2 || tx_bits<5 || tx_bits>9 ||
-         tx_parity>4 || !(tx_stop_halves inside {2,3,4}) ||
-         (tx_stop_halves==3 && tx_ticks%2))) ||
-     (rx_count && (!start_budget || rx_ticks<(majority_rx?8:2) || rx_bits<5 || rx_bits>9 ||
-         rx_parity>4 || !(rx_stop_halves inside {2,3,4}) ||
-         (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2))))) return;
-  tx=1; rts_n=rx_count==0;
-  fork
-    begin
-      foreach(outgoing[i]) begin
-        int unsigned waited;
-        waited=0;
-        if(!i) tick();
-        while(cts_n!==0 && waited<cts_budget) begin tick(); waited++; end
-        if(cts_n!==0) begin tx_status=3; break; end
-        single_word='{outgoing[i]};
-        transfer_block(0,tx_ticks,tx_bits,tx_parity,tx_stop_halves/2,0,
-                       single_word,unused,flags,tx_status);
-        if(tx_status) break;
-        if(tx_stop_halves==3) repeat(tx_ticks/2) tick();
-        sent++;
-      end
-      tx=1;
-    end
-    begin
-      bit need_idle,sampling;
-      repeat(rx_count) begin
-        bit started;
-        logic [31:0] word_value,err;
-        capture_flow_word(rx_ticks,rx_bits,rx_parity,rx_stop_halves,start_budget,
-                          need_idle,sampling,started,word_value,err);
-        if(!started) begin rx_status=4; break; end
-        incoming.push_back(word_value); errors.push_back(err);
-        if(err) rx_status=2;
-      end
-      rts_n=1;
-    end
-  join
-  status=tx_status?tx_status:rx_status;
-endtask
-
 // Persistent reception is owned by the interface, independent of the
 // lifetime of a driver's transaction fork.
 typedef struct packed {
@@ -338,6 +289,74 @@ task automatic stop_xon_capture(input bit discard,output int unsigned status);
     status=7; return;
   end
   clear_xon_listener(); status=0;
+endtask
+
+task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
+    input logic [31:0] outgoing[$],input int unsigned rx_ticks,rx_bits,rx_parity,
+    rx_stop_halves,rx_count,cts_budget,start_budget,
+    output logic [31:0] incoming[$],errors[$],output int unsigned sent,tx_status,rx_status,status,input bit reuse_capture=0);
+  logic [31:0] single_word[$],flags[$],unused[$];
+  sent=0; tx_status=0; rx_status=0; status=1;
+  incoming.delete(); errors.delete();
+  if(auto_tx || xon_capturing!=reuse_capture || (!outgoing.size() && !rx_count) ||
+     (outgoing.size() && (!cts_budget || tx_ticks<2 || tx_bits<5 || tx_bits>9 ||
+         tx_parity>4 || !(tx_stop_halves inside {2,3,4}) ||
+         (tx_stop_halves==3 && tx_ticks%2))) ||
+     (rx_count && (!start_budget || rx_ticks<(majority_rx?8:2) || rx_bits<5 || rx_bits>9 ||
+         rx_parity>4 || !(rx_stop_halves inside {2,3,4}) ||
+         (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2))))) return;
+  if(reuse_capture && rx_count && (listen_ticks!=rx_ticks || listen_bits!=rx_bits ||
+     listen_parity!=rx_parity || listen_stops!=rx_stop_halves)) return;
+  tx=1;
+  if(!reuse_capture) rts_n=rx_count==0;
+  fork
+    begin
+      foreach(outgoing[i]) begin
+        int unsigned waited;
+        waited=0;
+        if(!i) tick();
+        while(cts_n!==0 && waited<cts_budget) begin tick(); waited++; end
+        if(cts_n!==0) begin tx_status=3; break; end
+        single_word='{outgoing[i]};
+        transfer_block(0,tx_ticks,tx_bits,tx_parity,tx_stop_halves/2,0,
+                       single_word,unused,flags,tx_status);
+        if(tx_status) break;
+        if(tx_stop_halves==3) repeat(tx_ticks/2) tick();
+        sent++;
+      end
+      tx=1;
+    end
+    begin
+      bit need_idle,sampling;
+      longint unsigned epoch;
+      epoch=listen_epoch;
+      if(reuse_capture) repeat(rx_count) begin
+        int unsigned waited;
+        xon_record_t record;
+        waited=0;
+        while(!xon_fifo.size() && epoch==listen_epoch && rst_n===1 && waited<start_budget) begin
+          tick(); waited++;
+        end
+        if(epoch!=listen_epoch || rst_n!==1) begin rx_status=5; break; end
+        if(!xon_fifo.size()) begin rx_status=4; break; end
+        record=xon_fifo.pop_front();
+        incoming.push_back(record.value);
+        errors.push_back(record.errors);
+        if(record.errors) rx_status=2;
+        update_xon_rts();
+      end else repeat(rx_count) begin
+        bit started;
+        logic [31:0] word_value,err;
+        capture_flow_word(rx_ticks,rx_bits,rx_parity,rx_stop_halves,start_budget,
+                          need_idle,sampling,started,word_value,err);
+        if(!started) begin rx_status=4; break; end
+        incoming.push_back(word_value); errors.push_back(err);
+        if(err) rx_status=2;
+      end
+      if(!reuse_capture) rts_n=1;
+    end
+  join
+  status=tx_status?tx_status:rx_status;
 endtask
 
 task automatic run_xon_window(input bit retain,input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,

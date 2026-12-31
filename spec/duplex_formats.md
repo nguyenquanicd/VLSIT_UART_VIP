@@ -53,3 +53,7 @@ See [Queue per character UART formats with automatic flow control](auto_flow_for
 ## Continuous receive formats
 
 See [Capture changing UART character formats during continuous flow control](capture_formats.md). Runtime qualification remains NOT_RUN.
+
+## Duplex with continuous capture
+
+See [Reuse continuous UART reception during hardware flow duplex](hardware_capture.md). Runtime qualification remains NOT_RUN.

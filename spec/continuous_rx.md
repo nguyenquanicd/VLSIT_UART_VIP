@@ -46,7 +46,7 @@ Status 0 indicates success, 1 a configuration or state error, 2 a damaged receiv
 
 ## Combining with duplex calls
 
-uart_xon_duplex_seq uses the same running receiver if the receive format and control values match. It drains existing records and new arrivals, separating controls from data. A zero tail interval permits returning during a frame. That frame stays with the receiver and can be read on the next call. Duplex consumption omits timestamps and leaves the loss counter for explicit readback. Do not run another queue consumer concurrently. The hardware-only flow_duplex command rejects an active continuous receiver. Legacy raw transmit calls do not enforce software pause.
+uart_xon_duplex_seq uses the same running receiver if the receive format and control values match. It drains existing records and new arrivals, separating controls from data. A zero tail interval permits returning during a frame. That frame stays with the receiver and can be read on the next call. Duplex consumption omits timestamps and leaves the loss counter for explicit readback. Do not run another queue consumer concurrently. The hardware-only flow_duplex command can reuse an active continuous receiver when explicitly enabled. Legacy raw transmit calls do not enforce software pause.
 
 Source implementation only. Runtime qualification remains pending.
 
@@ -61,3 +61,7 @@ See [automatic flow control](automatic_flow.md) for watermark-driven XON and XOF
 ## Continuous receive formats
 
 See [Capture changing UART character formats during continuous flow control](capture_formats.md). Runtime qualification remains NOT_RUN.
+
+## Duplex with continuous capture
+
+See [Reuse continuous UART reception during hardware flow duplex](hardware_capture.md). Runtime qualification remains NOT_RUN.

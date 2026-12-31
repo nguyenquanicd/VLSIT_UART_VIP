@@ -154,6 +154,7 @@ class uart_flow_duplex_cmd extends uart_service_item;
   int unsigned p_sent; // output
   int unsigned p_tx_status; // output
   int unsigned p_rx_status; // output
+  bit p_reuse_capture;
   int unsigned p_status; // output
   function new(string name="uart_flow_duplex_cmd");
     super.new(name);
@@ -179,6 +180,7 @@ class uart_flow_duplex_cmd extends uart_service_item;
     p_sent=src.p_sent;
     p_tx_status=src.p_tx_status;
     p_rx_status=src.p_rx_status;
+    p_reuse_capture=src.p_reuse_capture;
     p_status=src.p_status;
   endfunction
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
@@ -200,7 +202,7 @@ class uart_flow_duplex_cmd extends uart_service_item;
     if(p_errors!==other.p_errors) return 0;
     if(p_sent!==other.p_sent) return 0;
     if(p_tx_status!==other.p_tx_status) return 0;
-    if(p_rx_status!==other.p_rx_status) return 0;
+    if(p_rx_status!==other.p_rx_status || p_reuse_capture!==other.p_reuse_capture) return 0;
     if(p_status!==other.p_status) return 0;
     return super.do_compare(rhs,comparer);
   endfunction
@@ -222,7 +224,7 @@ class uart_flow_duplex_cmd extends uart_service_item;
       p_sent,
       p_tx_status,
       p_rx_status,
-      p_status);
+      p_status,p_reuse_capture);
     status=p_status;
   endtask
 endclass

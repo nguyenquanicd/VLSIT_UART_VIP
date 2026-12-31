@@ -108,3 +108,7 @@ See [Capture changing UART character formats during continuous flow control](spe
 ## Automatic payload release
 
 See [Schedule UART payload release under automatic flow control](spec/auto_release.md). Runtime qualification remains NOT_RUN.
+
+## Duplex with continuous capture
+
+See [Reuse continuous UART reception during hardware flow duplex](spec/hardware_capture.md). Runtime qualification remains NOT_RUN.
