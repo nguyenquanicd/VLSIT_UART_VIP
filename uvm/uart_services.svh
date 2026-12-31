@@ -720,6 +720,7 @@ class uart_character_stream_cmd extends uart_service_item;
   int unsigned p_tx_status; // output
   int unsigned p_rx_status; // output
   int unsigned p_status; // output
+  uart_chk_pkg::format_t p_rx_formats[$];
   function new(string name="uart_character_stream_cmd");
     super.new(name);
   endfunction
@@ -727,6 +728,7 @@ class uart_character_stream_cmd extends uart_service_item;
     uart_character_stream_cmd src;
     if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
     super.do_copy(rhs);
+    p_rx_formats=src.p_rx_formats;
     p_outgoing=src.p_outgoing;
     p_periods=src.p_periods;
     p_widths=src.p_widths;
@@ -756,6 +758,7 @@ class uart_character_stream_cmd extends uart_service_item;
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
     uart_character_stream_cmd other;
     if(!$cast(other,rhs) || other==null) return 0;
+    if(p_rx_formats!==other.p_rx_formats) return 0;
     if(p_outgoing!==other.p_outgoing) return 0;
     if(p_periods!==other.p_periods) return 0;
     if(p_widths!==other.p_widths) return 0;
@@ -808,7 +811,7 @@ class uart_character_stream_cmd extends uart_service_item;
       p_sent,
       p_tx_status,
       p_rx_status,
-      p_status);
+      p_status,p_rx_formats);
     status=p_status;
   endtask
 endclass

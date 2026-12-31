@@ -12,6 +12,14 @@ class uart_cfg extends uvm_object;
   int unsigned monitor_divisor=16,monitor_bits=8,monitor_parity=0,monitor_stops=1;
   int unsigned drain_time_ns=0,decode_limit=200000;
   bit trace_en=0,en_monitor_ap=1,en_cov=1;
+  uart_chk_pkg::format_t formats[2][$];
+  bit flush_formats_on_reset;
+  function bit queue_format(input bit receive,input uart_chk_pkg::format_t fmt);
+    if(!uart_chk_pkg::valid_format(fmt,receive?majority_rx:majority_tx) ||
+       (monitor_xon && ((xon>>fmt.width) || (xoff>>fmt.width)))) return 0;
+    formats[receive].push_back(fmt);
+    return 1;
+  endfunction
   virtual function void validate();
     if((majority_tx && monitor_divisor<8) ||
        (majority_rx && (separate_rx_format?rx_divisor:monitor_divisor)<8))

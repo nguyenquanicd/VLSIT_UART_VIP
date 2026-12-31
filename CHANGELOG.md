@@ -92,3 +92,7 @@ See [BREAK detection and per-character fault controls](spec/break_faults.md) for
 ## Controller character streams
 
 See [timed character streams](spec/character_stream.md) for BREAK training, independent character formats, injected faults and RX ownership.
+
+## Duplex formats
+
+See [Schedule UART character formats independently in both directions](spec/duplex_formats.md). Runtime qualification remains NOT_RUN.

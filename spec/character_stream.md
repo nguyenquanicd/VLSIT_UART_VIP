@@ -46,3 +46,7 @@ Without a listener, set rx_count and independent RX timing to collect responses 
 Status 0 indicates completion, 1 invalid settings or ownership, 2 receive error, 3 CTS timeout, 4 receive start timeout, 5 software pause timeout and 6 reset. Inspect tx_status and rx_status separately. Reset takes priority, then TX errors, then RX errors. Check the UVM completion for an outer abort or automatic transmitter conflict before consuming outputs.
 
 Runtime qualification remains NOT_RUN.
+
+## Duplex formats
+
+See [Schedule UART character formats independently in both directions](duplex_formats.md). Runtime qualification remains NOT_RUN.

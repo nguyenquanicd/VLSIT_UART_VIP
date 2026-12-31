@@ -12,6 +12,9 @@ class uart_responder extends uvm_component;
     if(!uvm_config_db #(virtual uart_responder_if)::get(this,"","vif",vif))
       `uvm_fatal("VIF","Missing uart_responder_if")
   endfunction
+  function bit queue_format(input uart_chk_pkg::format_t fmt);
+    return vif.queue_format(fmt);
+  endfunction
   function bit take_rx(output uart_responder_pkg::packet item);
     return vif.take_rx(item);
   endfunction

@@ -12,6 +12,8 @@ package uart_responder_pkg;
     logic [31:0] data[$],mask[$],side[$];
     logic [31:0] fault_xor[$];
     realtime break_start_ns,break_threshold_ns;
+    uart_chk_pkg::format_t reply_formats[$],sampled_format;
+    realtime sampled_period_ns;
     function logic [31:0] word(int unsigned i);
       return i<data.size()?data[i]:0;
     endfunction
@@ -114,11 +116,22 @@ interface uart_responder_if  (
        (resume_code>>bits_per_word) || (stop_code>>bits_per_word)) return 0;
     xon=resume_code; xoff=stop_code; software_flow=1; return 1;
   endfunction
-  function automatic logic parity_bit(input logic [31:0] x);
-    bit p;
+  int unsigned vote_divisor;
+  realtime reference_ns;
+  uart_chk_pkg::format_t receive_formats[$];
+  function automatic bit queue_format(input uart_chk_pkg::format_t fmt);
+    if(!uart_chk_pkg::valid_format(fmt,vote_divisor!=0) || reference_ns<0.001 ||
+       (multidrop && fmt.width!=9) ||
+       (software_flow && ((xon>>fmt.width) || (xoff>>fmt.width)))) return 0;
+    receive_formats.push_back(fmt);
+    return 1;
+  endfunction
+  function automatic logic parity_bit(input logic [31:0] x,
+      input int unsigned width=bits_per_word,mode=parity);
+    logic p;
     p=0;
-    for(int j=0;j<bits_per_word;j++) p^=x[j];
-    return parity==1?p:parity==2?!p:parity==3;
+    for(int j=0;j<width;j++) p^=x[j];
+    return mode==1?p:mode==2?!p:mode==3;
   endfunction
 
   task automatic idle();
@@ -134,11 +147,12 @@ interface uart_responder_if  (
   always @(tx) if(tx!==0) last_nonlow_ns=$realtime;
 
   task automatic classify_break(input realtime started,output bit matched,
-                                output realtime threshold);
+                                output realtime threshold,input realtime bit_ns,
+                                input int unsigned width,mode,halves);
     realtime frame_bits,remaining;
     matched=0;
-    frame_bits=1.0+bits_per_word+(parity!=0)+stops+(rx_half_stop?0.5:0.0);
-    threshold=period_ns*(break_min_bits>frame_bits?break_min_bits:frame_bits);
+    frame_bits=1.0+width+(mode!=0)+halves*0.5;
+    threshold=bit_ns*(break_min_bits>frame_bits?break_min_bits:frame_bits);
     if(tx!==0 || last_nonlow_ns>started) return;
     remaining=started+threshold-$realtime;
     if(remaining>0) begin
@@ -156,14 +170,21 @@ interface uart_responder_if  (
   endtask
 
   task automatic send_character(input logic [31:0] value,
-      input logic [31:0] faults=0,flip_data=0);
+      input logic [31:0] faults=0,flip_data=0,
+      input uart_chk_pkg::format_t fmt='0);
   begin
     int width,mode;
     realtime delay_ns;
     logic check_bit,bad_stop;
     int stop_count;
+    bit half;
     width=tx_bits?tx_bits:bits_per_word; mode=tx_bits?tx_parity:parity;
     delay_ns=tx_period_ns>0?tx_period_ns:period_ns;
+    stop_count=tx_bits?tx_stops:stops; half=tx_half_stop;
+    if(fmt.ticks) begin
+      width=fmt.width; mode=fmt.parity; delay_ns=fmt.ticks*reference_ns;
+      stop_count=fmt.halves/2; half=fmt.halves[0];
+    end
     if(width<1 || width>32) $fatal(1,"UART width");
     rx=0; #(delay_ns); check_bit=0;
     for(int j=0;j<width;j++) begin
@@ -175,15 +196,14 @@ interface uart_responder_if  (
       rx=(mode==1?check_bit:mode==2?!check_bit:mode==3)^faults[0];
       #(delay_ns);
     end
-    stop_count=tx_bits?tx_stops:stops;
     for(int j=0;j<stop_count;j++) begin
       bad_stop=(j==0 && faults[1]) || (j>0 && faults[2]);
       rx=!bad_stop; #(delay_ns);
     end
-    if(tx_half_stop) begin rx=!faults[3]; #(delay_ns/2); end
+    if(half) begin rx=!faults[3]; #(delay_ns/2); end
     rx=1;
     // Preserve a distinct falling start edge after a forced final low.
-    if(tx_half_stop?faults[3]:(stop_count==1?faults[1]:faults[2])) #(delay_ns);
+    if(half?faults[3]:(stop_count==1?faults[1]:faults[2])) #(delay_ns);
   end
   endtask
 
@@ -192,7 +212,16 @@ interface uart_responder_if  (
     faults=fault_enable?r.aux(index):0;
     flip_data=(fault_enable && index<r.fault_xor.size())?r.fault_xor[index]:0;
     if(faults[3:0]!==0 || flip_data!==0) faulted_characters++;
-    send_character(r.data[index],faults,flip_data);
+    if(r.reply_formats.size()) begin
+      if(!index) begin
+        if(r.reply_formats.size()!=r.data.size() || reference_ns<0.001)
+          $fatal(1,"Invalid UART reply schedule");
+        foreach(r.reply_formats[i])
+          if(!uart_chk_pkg::valid_format(r.reply_formats[i],0))
+            $fatal(1,"Invalid UART reply format");
+      end
+      send_character(r.data[index],faults,flip_data,r.reply_formats[index]);
+    end else send_character(r.data[index],faults,flip_data);
   endtask
 
   // One serializer owns the line. A flow-control transition takes priority
@@ -251,14 +280,13 @@ interface uart_responder_if  (
 
   // Zero keeps the original center sample. A positive value specifies
   // samples per bit and defines spacing between the three observations.
-  int unsigned vote_divisor;
   longint unsigned noisy_samples;
   task automatic observe(input realtime distance,input bit first_sample,
-                         output logic result);
+                         output logic result,input realtime bit_ns);
     realtime step_ns;
     logic a,b,c;
     if(!vote_divisor) begin #(distance); result=tx; return; end
-    step_ns=period_ns/vote_divisor;
+    step_ns=bit_ns/vote_divisor;
     #(distance-(first_sample?step_ns:2*step_ns)); a=tx;
     #(step_ns); b=tx;
     #(step_ns); c=tx;
@@ -284,7 +312,9 @@ interface uart_responder_if  (
       forever begin
         packet q; logic [31:0] v;
         bit throttled,matched;
-        realtime started,threshold;
+        realtime started,threshold,bit_ns;
+        uart_chk_pkg::format_t fmt;
+        bit scheduled;
         logic observed;
         if(autobaud) begin
           realtime t;
@@ -310,23 +340,30 @@ interface uart_responder_if  (
           period_ns=($realtime-t)/(zeros+1);
           #(period_ns*(bits_per_word+(parity!=0)+stops-zeros-0.5+(rx_half_stop?0.5:0.0))); autobaud=0;
         end
-        if(vote_divisor && (vote_divisor<8 || period_ns/vote_divisor<0.001))
-          $fatal(1,"UART voting requires eight or more samples per bit and at least 1 ps spacing");
         @(negedge tx); started=$realtime; throttled=flow_control && rts_n;
-        observe(period_ns/2,1,observed);
-        if(observed!==0) continue;
-        if(throttled) ignored_rts++;
-        q=new(); v=0; q.meta[1]=throttled;
-        for(int i=0;i<bits_per_word;i++) begin observe(period_ns,0,observed); v[i]=observed; end
-        if(parity) begin
-          observe(period_ns,0,observed);
-          q.code[0]=$isunknown(parity_bit(v)) || observed!==parity_bit(v);
+        scheduled=receive_formats.size()!=0;
+        if(scheduled) begin
+          fmt=receive_formats[0]; bit_ns=fmt.ticks*reference_ns;
+        end else begin
+          fmt='{0,bits_per_word,parity,2*stops+rx_half_stop}; bit_ns=period_ns;
         end
-        repeat(stops) begin observe(period_ns,0,observed); if(observed!==1) q.code[1]=1; end
-        if(rx_half_stop) begin observe(period_ns*0.75,0,observed); if(observed!==1) q.code[1]=1; end
+        if(vote_divisor && (vote_divisor<8 || bit_ns/vote_divisor<0.001))
+          $fatal(1,"UART voting requires eight or more samples per bit and at least 1 ps spacing");
+        observe(bit_ns/2,1,observed,bit_ns);
+        if(observed!==0) continue;
+        if(scheduled) void'(receive_formats.pop_front());
+        if(throttled) ignored_rts++;
+        q=new(); q.sampled_format=fmt; q.sampled_period_ns=bit_ns; v=0; q.meta[1]=throttled;
+        for(int i=0;i<fmt.width;i++) begin observe(bit_ns,0,observed,bit_ns); v[i]=observed; end
+        if(fmt.parity) begin
+          observe(bit_ns,0,observed,bit_ns);
+          q.code[0]=$isunknown(parity_bit(v,fmt.width,fmt.parity)) || observed!==parity_bit(v,fmt.width,fmt.parity);
+        end
+        repeat(fmt.halves/2) begin observe(bit_ns,0,observed,bit_ns); if(observed!==1) q.code[1]=1; end
+        if(fmt.halves[0]) begin observe(bit_ns*0.75,0,observed,bit_ns); if(observed!==1) q.code[1]=1; end
         if($isunknown(v)) q.code[2]=1;
         if(detect_break && q.code[1] && v===0) begin
-          classify_break(started,matched,threshold);
+          classify_break(started,matched,threshold,bit_ns,fmt.width,fmt.parity,fmt.halves);
           if(matched) begin
             breaks_seen++; addressed=0;
             q.code=32'h10; q.meta[4]=1;
@@ -346,7 +383,7 @@ interface uart_responder_if  (
         end
         if(multidrop) begin
           if($isunknown(v[8])) addressed=0;
-          if(bits_per_word!=9) $fatal(1,"Multidrop uses a ninth address bit");
+          if(fmt.width!=9) $fatal(1,"Multidrop uses a ninth address bit");
           if(v[8]===1) addressed=q.code==0 &&
               ((v[7:0]&address_mask)==(local_address&address_mask) || v[7:0]==broadcast_address);
           if(!addressed) begin filtered++; continue; end
@@ -435,7 +472,7 @@ interface uart_responder_if  (
   endtask
   function automatic void discard_queued();
     packet old;
-    by_key.delete();
+    by_key.delete(); receive_formats.delete();
     while(requests.try_get(old)) begin end
     while(replies.try_get(old)) begin end
     while(mirror.try_get(old)) begin end

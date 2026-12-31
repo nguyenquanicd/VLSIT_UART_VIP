@@ -50,3 +50,7 @@ Runtime qualification remains NOT_RUN.
 ## Controller character streams
 
 See [timed character streams](character_stream.md) for BREAK training, independent character formats, injected faults and RX ownership.
+
+## Duplex formats
+
+See [Schedule UART character formats independently in both directions](duplex_formats.md). Runtime qualification remains NOT_RUN.

@@ -6,4 +6,12 @@ package uart_chk_pkg;
   function automatic logic majority(input logic a,b,c);
     return (a & b) | (a & c) | (b & c);
   endfunction
+  typedef struct packed {
+    int unsigned ticks,width,parity,halves;
+  } format_t;
+  function automatic bit valid_format(input format_t fmt,input bit voting);
+    return fmt.ticks>=(voting?8:2) && fmt.ticks<=32'h7fffffff &&
+      fmt.width inside {[1:32]} && fmt.parity<=4 && fmt.halves inside {2,3,4} &&
+      (fmt.halves!=3 || (fmt.ticks>=4 && !fmt.ticks[0]));
+  endfunction
 endpackage

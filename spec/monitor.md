@@ -50,3 +50,7 @@ See [XON and XOFF](software_flow.md) for uart_xon_duplex_seq, FIFO-driven contro
 ## UART sampling
 
 See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.
+
+## Duplex formats
+
+See [Schedule UART character formats independently in both directions](duplex_formats.md). Runtime qualification remains NOT_RUN.

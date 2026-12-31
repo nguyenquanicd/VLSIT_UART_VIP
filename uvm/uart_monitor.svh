@@ -176,7 +176,10 @@ class uart_monitor extends uvm_monitor;
       @(cfg.vif.mon);
       cycle_count++;
       if(cfg.vif.mon.rst_n!==1) begin
-        if(!in_reset) terminate_partial(1);
+        if(!in_reset) begin
+          terminate_partial(1);
+          if(cfg.flush_formats_on_reset) foreach(cfg.formats[i]) cfg.formats[i].delete();
+        end
         paused=0;
         in_reset=1; continue;
       end
@@ -198,7 +201,7 @@ class uart_monitor extends uvm_monitor;
   logic previous[2],older[2];
   longint unsigned noisy_samples[2];
   int position[2],delay_ticks[2];
-  bit continuous_low[2];
+  bit continuous_low[2],scheduled[2];
   function void timed_out(transfer_t item);
     item.malformed=1; item.reason="timeout";
     publish(item);
@@ -234,6 +237,16 @@ class uart_monitor extends uvm_monitor;
       chars[n].permission_n=permission_n;
       chars[n].parity_mode=rx_override?cfg.rx_parity:cfg.monitor_parity;
       chars[n].ticks_per_bit=rx_override?cfg.rx_divisor:cfg.monitor_divisor;
+      scheduled[n]=cfg.formats[n].size()!=0;
+      if(scheduled[n]) begin
+        uart_chk_pkg::format_t fmt;
+        fmt=cfg.formats[n][0];
+        chars[n].data_bits=fmt.width;
+        chars[n].stop_count=fmt.halves/2;
+        chars[n].half_stop=fmt.halves[0];
+        chars[n].parity_mode=fmt.parity;
+        chars[n].ticks_per_bit=fmt.ticks;
+      end
       continuous_low[n]=1;
       chars[n].words.push_back(0);
       position[n]=-1; delay_ticks[n]=chars[n].ticks_per_bit/2+voting;
@@ -253,6 +266,7 @@ class uart_monitor extends uvm_monitor;
       if(level!==0) begin
         chars[n].malformed=1; publish(chars[n]); chars[n]=null; return;
       end
+      if(scheduled[n]) void'(cfg.formats[n].pop_front());
     end else if(position[n]<width) chars[n].words[0][position[n]]=level;
     else if(parity_count && position[n]==width) begin
       expected=^chars[n].words[0];

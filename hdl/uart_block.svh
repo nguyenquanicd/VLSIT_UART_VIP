@@ -505,7 +505,8 @@ task automatic character_stream(input logic [31:0] outgoing[$],
     input bit use_cts,honor_pause,input int unsigned cts_budget,
     input int unsigned rx_ticks,rx_bits,rx_parity,rx_stop_halves,rx_count,start_budget,
     output logic [31:0] incoming[$],errors[$],output int unsigned cts_waits[$],
-    output int unsigned sent,tx_status,rx_status,status);
+    output int unsigned sent,tx_status,rx_status,status,
+    input uart_chk_pkg::format_t rx_formats[$]={});
   bit finished;
   int unsigned n;
   sent=0; tx_status=0; rx_status=0; status=1;
@@ -517,7 +518,12 @@ task automatic character_stream(input logic [31:0] outgoing[$],
      stop_halves.size()!=n || (break_ticks.size() && break_ticks.size()!=n) ||
      (idle_ticks.size() && idle_ticks.size()!=n) || (faults.size() && faults.size()!=n) ||
      (flip_data.size() && flip_data.size()!=n)) return;
-  if(rx_count && (!start_budget || rx_ticks<(majority_rx?8:2) ||
+  if(rx_formats.size()) begin
+    if(rx_formats.size()!=rx_count || !start_budget) return;
+    foreach(rx_formats[i])
+      if(!uart_chk_pkg::valid_format(rx_formats[i],majority_rx) ||
+         !(rx_formats[i].width inside {[5:9]})) return;
+  end else if(rx_count && (!start_budget || rx_ticks<(majority_rx?8:2) ||
      !(rx_bits inside {[5:9]}) || rx_parity>4 || !(rx_stop_halves inside {2,3,4}) ||
      (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2)))) return;
   foreach(outgoing[i]) begin
@@ -577,10 +583,13 @@ task automatic character_stream(input logic [31:0] outgoing[$],
           end
           begin
             bit need_idle,sampling;
-            repeat(rx_count) begin
+            for(int unsigned k=0;k<rx_count;k++) begin
               bit started;
               logic [31:0] word_value,err;
-              capture_flow_word(rx_ticks,rx_bits,rx_parity,rx_stop_halves,start_budget,
+              uart_chk_pkg::format_t f;
+              if(rx_formats.size()) f=rx_formats[k];
+              else f='{rx_ticks,rx_bits,rx_parity,rx_stop_halves};
+              capture_flow_word(f.ticks,f.width,f.parity,f.halves,start_budget,
                                 need_idle,sampling,started,word_value,err);
               if(!started) begin rx_status=4; break; end
               incoming.push_back(word_value); errors.push_back(err);
