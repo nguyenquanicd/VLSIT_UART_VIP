@@ -80,3 +80,7 @@ See [continuous UART reception](spec/continuous_rx.md) for persistent XON/XOFF s
 ## UART sampling
 
 See [three-sample reception](spec/sampling.md) for clocked and real-time voting, error handling and disagreement counters.
+
+## Automatic software flow control
+
+See [automatic flow control](spec/automatic_flow.md) for watermark-driven XON and XOFF, queued transmission, optional CTS gating and graceful shutdown.

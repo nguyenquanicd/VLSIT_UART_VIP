@@ -194,6 +194,10 @@ typedef struct packed {
 } xon_record_t;
 xon_record_t xon_fifo[$];
 bit xon_paused,xon_sampling;
+bit auto_hw,auto_busy,auto_stopped;
+int unsigned auto_ticks,auto_bits,auto_parity,auto_stops,auto_capacity;
+longint unsigned auto_epoch,auto_sent,auto_xons,auto_xoffs;
+logic [31:0] auto_words[$];
 int unsigned listen_ticks,listen_bits,listen_parity,listen_stops;
 int unsigned listen_depth,listen_high,listen_low;
 byte unsigned listen_xon,listen_xoff;
@@ -207,6 +211,9 @@ function automatic void update_xon_rts();
 endfunction
 
 function automatic void clear_xon_listener();
+  if(auto_tx) begin
+    auto_tx=0; auto_epoch++; auto_words.delete(); auto_busy=0; auto_stopped=0; tx=1;
+  end
   xon_capturing=0; xon_sampling=0; xon_paused=0;
   listen_epoch++; xon_fifo.delete(); xon_losses=0; rts_n=1;
 endfunction
@@ -285,6 +292,7 @@ endtask
 task automatic stop_xon_capture(input bit discard,output int unsigned status);
   status=1;
   if(!xon_capturing) return;
+  if(auto_tx) begin status=7; return; end
   if(!discard && (rx!==1 || xon_sampling || xon_fifo.size() || xon_losses)) begin
     status=7; return;
   end
@@ -301,7 +309,7 @@ task automatic run_xon_window(input bit retain,input int unsigned tx_ticks,tx_bi
   logic [31:0] words[$],unused[$],flags[$];
   status=1; sent=0; paused_ticks=0; quiet=0;
   incoming.delete(); errors.delete(); controls.delete();
-  if(!wait_budget || xon==xoff || (!outgoing.size() && !rx_count) ||
+  if(auto_tx || !wait_budget || xon==xoff || (!outgoing.size() && !rx_count) ||
      !(rx_bits inside {[5:9]}) || rx_ticks<(majority_rx?8:2) || rx_parity>4 ||
      !(rx_stop_halves inside {2,3,4}) || (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2)) ||
      (outgoing.size() && (!(tx_bits inside {[5:9]}) || tx_ticks<2 || tx_parity>4 ||
@@ -396,4 +404,95 @@ task automatic send_xon_capture(input int unsigned tx_ticks,tx_bits,tx_parity,tx
   run_xon_window(1,tx_ticks,tx_bits,tx_parity,tx_stop_halves,outgoing,
                  listen_ticks,listen_bits,listen_parity,listen_stops,0,wait_budget,
                  0,hardware_flow,listen_xon,listen_xoff,incoming,errors,controls,sent,paused_ticks,status);
+endtask
+
+
+// One TX owner between UVM items. Watermark transitions coalesce until
+// the next character boundary. A started control always finishes.
+initial forever begin : automatic_transmitter
+  longint unsigned epoch;
+  wait(auto_tx && rst_n===1);
+  epoch=auto_epoch;
+  fork
+    begin
+      forever begin
+        bit control,stop_request;
+        int unsigned rc;
+        logic [31:0] words[$],unused[$],flags[$];
+        tick();
+        if(!auto_tx || epoch!=auto_epoch || rst_n!==1) break;
+        if(auto_hw && cts_n!==0) continue;
+        stop_request=rts_n;
+        control=stop_request!=auto_stopped;
+        if(!control && (xon_paused || !auto_words.size())) continue;
+        auto_busy=1;
+        if(control) words='{stop_request?listen_xoff:listen_xon};
+        else words='{auto_words[0]};
+        transfer_block(0,auto_ticks,auto_bits,auto_parity,auto_stops/2,0,
+                       words,unused,flags,rc);
+        if(auto_stops==3) repeat(auto_ticks/2) tick();
+        if(!auto_tx || epoch!=auto_epoch || rst_n!==1) break;
+        if(control) begin
+          auto_stopped=stop_request;
+          if(stop_request) auto_xoffs++; else auto_xons++;
+        end else begin
+          void'(auto_words.pop_front()); auto_sent++;
+        end
+        auto_busy=0;
+      end
+    end
+    wait(!auto_tx || epoch!=auto_epoch || rst_n!==1);
+  join_any
+  disable fork;
+  if(rst_n!==1) tx=1;
+end
+
+task automatic start_auto_flow(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
+    input bit hardware_flow,input int unsigned capacity,output int unsigned status);
+  status=1;
+  if(!xon_capturing || auto_tx || rst_n!==1 || !capacity || tx_ticks<2 ||
+     !(tx_bits inside {[5:9]}) || tx_parity>4 || !(tx_stop_halves inside {2,3,4}) ||
+     (tx_stop_halves==3 && tx_ticks%2) || (listen_xon>>tx_bits) || (listen_xoff>>tx_bits)) return;
+  auto_ticks=tx_ticks; auto_bits=tx_bits; auto_parity=tx_parity; auto_stops=tx_stop_halves;
+  auto_capacity=capacity; auto_hw=hardware_flow; auto_words.delete();
+  auto_sent=0; auto_xons=0; auto_xoffs=0; auto_stopped=0; auto_busy=0;
+  auto_epoch++; tx=1; auto_tx=1; status=0;
+endtask
+
+// Admission is all-or-nothing. Capacity includes the in-flight data word.
+task automatic enqueue_auto_flow(input logic [31:0] outgoing[$],
+    output int unsigned free_slots,status);
+  free_slots=0; status=1;
+  if(!auto_tx || rst_n!==1 || !outgoing.size()) return;
+  free_slots=auto_capacity-auto_words.size();
+  foreach(outgoing[i]) if($isunknown(outgoing[i]) || (outgoing[i]>>auto_bits) ||
+      outgoing[i]==listen_xon || outgoing[i]==listen_xoff) return;
+  if(outgoing.size()>free_slots) begin status=8; return; end
+  foreach(outgoing[i]) auto_words.push_back(outgoing[i]);
+  free_slots-=outgoing.size(); status=0;
+endtask
+
+// A failed drain leaves ownership and the queue intact for a later retry.
+task automatic drain_auto_flow(input int unsigned wait_budget,input bit stop_after,
+    output longint unsigned sent,xons,xoffs,output int unsigned queued,
+    output bit remote_stopped,local_paused,busy,output int unsigned status);
+  longint unsigned epoch;
+  int unsigned waited;
+  sent=0; xons=0; xoffs=0; queued=0; remote_stopped=0; local_paused=0; busy=0;
+  status=1;
+  if(!auto_tx) return;
+  epoch=auto_epoch; waited=0;
+  while(auto_tx && auto_epoch==epoch && rst_n===1 && waited<wait_budget &&
+        (auto_busy || auto_words.size() || auto_stopped!=rts_n ||
+         (stop_after && auto_stopped))) begin
+    tick(); waited++;
+  end
+  if(!auto_tx || auto_epoch!=epoch || rst_n!==1) begin status=5; return; end
+  sent=auto_sent; xons=auto_xons; xoffs=auto_xoffs; queued=auto_words.size();
+  remote_stopped=auto_stopped; local_paused=xon_paused; busy=auto_busy;
+  if(busy || queued || auto_stopped!=rts_n || (stop_after && auto_stopped)) begin
+    status=3; return;
+  end
+  if(stop_after) begin auto_tx=0; auto_epoch++; tx=1; end
+  status=0;
 endtask

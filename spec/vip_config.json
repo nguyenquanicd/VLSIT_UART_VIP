@@ -64,7 +64,10 @@
     "uart_start_xon_capture_seq",
     "uart_send_xon_capture_seq",
     "uart_read_xon_capture_seq",
-    "uart_stop_xon_capture_seq"
+    "uart_stop_xon_capture_seq",
+    "uart_start_auto_flow_seq",
+    "uart_enqueue_auto_flow_seq",
+    "uart_drain_auto_flow_seq"
   ],
   "monitor_extension": "Independent TX and RX decoding",
   "responder_api": "post_key",
@@ -77,5 +80,6 @@
     ],
     "responder_fifo": "configure_fifo",
     "spec": "spec/flow_control.md"
-  }
+  },
+  "automatic_flow": "Continuous RX watermarks drive XON/XOFF with queued TX, optional CTS gating and graceful drain"
 }

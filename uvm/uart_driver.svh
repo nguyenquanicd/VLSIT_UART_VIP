@@ -23,7 +23,11 @@ class uart_driver extends uvm_driver #(uart_item);
           do cfg.vif.tick(); while(cfg.vif.rst_n!==1);
           fork
             begin
-              if(req.inj!=uart_item::NO_FAULT) begin
+              if(cfg.vif.auto_tx) begin
+                if(req.inj!=uart_item::NO_FAULT || !$cast(service,req)) req.status=7;
+                else if(!service.accepts_auto_flow()) req.status=7;
+                else service.execute(cfg.vif);
+              end else if(req.inj!=uart_item::NO_FAULT) begin
                 cfg.vif.idle();
                 req.exp_chk_id=uart_chk_pkg::CHECK_ID;
                 cfg.vif.tx='x;

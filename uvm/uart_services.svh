@@ -5,6 +5,7 @@ virtual class uart_service_item extends uart_item;
     super.new(name);
     extended_mode=1;
   endfunction
+  virtual function bit accepts_auto_flow(); return 0; endfunction
   pure virtual task execute(virtual uart_if bus);
 endclass
 
@@ -394,6 +395,7 @@ endclass
 typedef uart_service_seq #(uart_start_xon_capture_cmd) uart_start_xon_capture_seq;
 
 class uart_read_xon_capture_cmd extends uart_service_item;
+  virtual function bit accepts_auto_flow(); return 1; endfunction
   `uvm_object_utils(uart_read_xon_capture_cmd)
   int unsigned p_minimum; // input
   int unsigned p_maximum; // input
@@ -451,6 +453,7 @@ endclass
 typedef uart_service_seq #(uart_read_xon_capture_cmd) uart_read_xon_capture_seq;
 
 class uart_stop_xon_capture_cmd extends uart_service_item;
+  virtual function bit accepts_auto_flow(); return 1; endfunction
   `uvm_object_utils(uart_stop_xon_capture_cmd)
   bit p_discard; // input
   int unsigned p_status; // output
@@ -539,3 +542,151 @@ class uart_send_xon_capture_cmd extends uart_service_item;
   endtask
 endclass
 typedef uart_service_seq #(uart_send_xon_capture_cmd) uart_send_xon_capture_seq;
+
+
+class uart_start_auto_flow_cmd extends uart_service_item;
+  `uvm_object_utils(uart_start_auto_flow_cmd)
+  int unsigned p_tx_ticks; // input
+  int unsigned p_tx_bits; // input
+  int unsigned p_tx_parity; // input
+  int unsigned p_tx_stop_halves; // input
+  bit p_hardware_flow; // input
+  int unsigned p_capacity; // input
+  int unsigned p_status; // output
+  function new(string name="uart_start_auto_flow_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_start_auto_flow_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_tx_ticks=src.p_tx_ticks;
+    p_tx_bits=src.p_tx_bits;
+    p_tx_parity=src.p_tx_parity;
+    p_tx_stop_halves=src.p_tx_stop_halves;
+    p_hardware_flow=src.p_hardware_flow;
+    p_capacity=src.p_capacity;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_start_auto_flow_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_tx_ticks!==other.p_tx_ticks) return 0;
+    if(p_tx_bits!==other.p_tx_bits) return 0;
+    if(p_tx_parity!==other.p_tx_parity) return 0;
+    if(p_tx_stop_halves!==other.p_tx_stop_halves) return 0;
+    if(p_hardware_flow!==other.p_hardware_flow) return 0;
+    if(p_capacity!==other.p_capacity) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.start_auto_flow(p_tx_ticks,
+      p_tx_bits,
+      p_tx_parity,
+      p_tx_stop_halves,
+      p_hardware_flow,
+      p_capacity,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_start_auto_flow_cmd) uart_start_auto_flow_seq;
+
+
+class uart_enqueue_auto_flow_cmd extends uart_service_item;
+  virtual function bit accepts_auto_flow(); return 1; endfunction
+  `uvm_object_utils(uart_enqueue_auto_flow_cmd)
+  logic [31:0] p_outgoing[$]; // input
+  int unsigned p_free_slots; // output
+  int unsigned p_status; // output
+  function new(string name="uart_enqueue_auto_flow_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_enqueue_auto_flow_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_outgoing=src.p_outgoing;
+    p_free_slots=src.p_free_slots;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_enqueue_auto_flow_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_outgoing!==other.p_outgoing) return 0;
+    if(p_free_slots!==other.p_free_slots) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.enqueue_auto_flow(p_outgoing,
+      p_free_slots,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_enqueue_auto_flow_cmd) uart_enqueue_auto_flow_seq;
+
+
+class uart_drain_auto_flow_cmd extends uart_service_item;
+  virtual function bit accepts_auto_flow(); return 1; endfunction
+  `uvm_object_utils(uart_drain_auto_flow_cmd)
+  int unsigned p_wait_budget; // input
+  bit p_stop_after; // input
+  longint unsigned p_sent; // output
+  longint unsigned p_xons; // output
+  longint unsigned p_xoffs; // output
+  int unsigned p_queued; // output
+  bit p_remote_stopped; // output
+  bit p_local_paused; // output
+  bit p_busy; // output
+  int unsigned p_status; // output
+  function new(string name="uart_drain_auto_flow_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_drain_auto_flow_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_wait_budget=src.p_wait_budget;
+    p_stop_after=src.p_stop_after;
+    p_sent=src.p_sent;
+    p_xons=src.p_xons;
+    p_xoffs=src.p_xoffs;
+    p_queued=src.p_queued;
+    p_remote_stopped=src.p_remote_stopped;
+    p_local_paused=src.p_local_paused;
+    p_busy=src.p_busy;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_drain_auto_flow_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_wait_budget!==other.p_wait_budget) return 0;
+    if(p_stop_after!==other.p_stop_after) return 0;
+    if(p_sent!==other.p_sent) return 0;
+    if(p_xons!==other.p_xons) return 0;
+    if(p_xoffs!==other.p_xoffs) return 0;
+    if(p_queued!==other.p_queued) return 0;
+    if(p_remote_stopped!==other.p_remote_stopped) return 0;
+    if(p_local_paused!==other.p_local_paused) return 0;
+    if(p_busy!==other.p_busy) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.drain_auto_flow(p_wait_budget,
+      p_stop_after,
+      p_sent,
+      p_xons,
+      p_xoffs,
+      p_queued,
+      p_remote_stopped,
+      p_local_paused,
+      p_busy,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_drain_auto_flow_cmd) uart_drain_auto_flow_seq;

@@ -40,7 +40,7 @@ Start with RX idle high and reset released. Each command below also has a direct
 
 ## Backpressure and loss
 
-RTS deasserts at the high mark and asserts again at or below the low mark. Leave margin for in-flight data. The host watermarks drive RTS only. Send explicit control characters for a software-only peer. A full FIFO retains the earliest records and drops new entries. Valid controls still update pause state when dropped. p_lost reports the number dropped since the last readback and clears that count. Allow enough FIFO space for controls as well as ordinary data. When the peer respects RTS, allow room for XON during long sends or use the duplex consumer.
+RTS deasserts at the high mark and asserts again at or below the low mark. Leave margin for in-flight data. By default watermarks drive RTS only. Enable start_auto_flow to send control characters automatically or send them explicitly in manual mode. A full FIFO retains the earliest records and drops new entries. Valid controls still update pause state when dropped. p_lost reports the number dropped since the last readback and clears that count. Allow enough FIFO space for controls as well as ordinary data. When the peer respects RTS, allow room for XON during long sends or use the duplex consumer.
 
 Status 0 indicates success, 1 a configuration or state error, 2 a damaged received character, 3 a transmit permission timeout, 4 a receive timeout, 5 reset in a direct call, 6 lost records and 7 a busy stop. Loss takes precedence over receive timeout or character errors on readback. Inspect individual flags even after an error. The UVM driver has its own watchdog and reset completion status.
 
@@ -53,3 +53,7 @@ Source implementation only. Runtime qualification remains pending.
 ## UART sampling
 
 See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.
+
+## Automatic software flow control
+
+See [automatic flow control](automatic_flow.md) for watermark-driven XON and XOFF, queued transmission, optional CTS gating and graceful shutdown.
