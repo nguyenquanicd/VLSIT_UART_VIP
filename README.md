@@ -103,3 +103,7 @@ See [timed character streams](spec/character_stream.md) for BREAK training, inde
 ## Duplex formats
 
 See [Schedule UART character formats independently in both directions](spec/duplex_formats.md). Runtime qualification remains NOT_RUN.
+
+## Mixed formats under automatic flow control
+
+See [Queue per character UART formats with automatic flow control](spec/auto_flow_formats.md). Runtime qualification remains NOT_RUN.

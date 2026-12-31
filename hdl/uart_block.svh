@@ -197,7 +197,11 @@ bit xon_paused,xon_sampling;
 bit auto_hw,auto_busy,auto_stopped;
 int unsigned auto_ticks,auto_bits,auto_parity,auto_stops,auto_capacity;
 longint unsigned auto_epoch,auto_sent,auto_xons,auto_xoffs;
-logic [31:0] auto_words[$];
+typedef struct packed {
+  logic [31:0] value;
+  uart_chk_pkg::format_t format;
+} auto_character_t;
+auto_character_t auto_words[$];
 int unsigned listen_ticks,listen_bits,listen_parity,listen_stops;
 int unsigned listen_depth,listen_high,listen_low;
 byte unsigned listen_xon,listen_xoff;
@@ -417,6 +421,7 @@ initial forever begin : automatic_transmitter
     begin
       forever begin
         bit control,stop_request;
+        uart_chk_pkg::format_t fmt;
         int unsigned rc;
         logic [31:0] words[$],unused[$],flags[$];
         tick();
@@ -426,11 +431,16 @@ initial forever begin : automatic_transmitter
         control=stop_request!=auto_stopped;
         if(!control && (xon_paused || !auto_words.size())) continue;
         auto_busy=1;
-        if(control) words='{stop_request?listen_xoff:listen_xon};
-        else words='{auto_words[0]};
-        transfer_block(0,auto_ticks,auto_bits,auto_parity,auto_stops/2,0,
+        if(control) begin
+          words='{stop_request?listen_xoff:listen_xon};
+          fmt='{auto_ticks,auto_bits,auto_parity,auto_stops};
+        end else begin
+          words='{auto_words[0].value};
+          fmt=auto_words[0].format;
+        end
+        transfer_block(0,fmt.ticks,fmt.width,fmt.parity,fmt.halves/2,0,
                        words,unused,flags,rc);
-        if(auto_stops==3) repeat(auto_ticks/2) tick();
+        if(fmt.halves==3) repeat(fmt.ticks/2) tick();
         if(!auto_tx || epoch!=auto_epoch || rst_n!==1) break;
         if(control) begin
           auto_stopped=stop_request;
@@ -461,14 +471,27 @@ endtask
 
 // Admission is all-or-nothing. Capacity includes the in-flight data word.
 task automatic enqueue_auto_flow(input logic [31:0] outgoing[$],
-    output int unsigned free_slots,status);
+    output int unsigned free_slots,status,input uart_chk_pkg::format_t formats[$]={});
+  uart_chk_pkg::format_t default_fmt;
   free_slots=0; status=1;
   if(!auto_tx || rst_n!==1 || !outgoing.size()) return;
   free_slots=auto_capacity-auto_words.size();
-  foreach(outgoing[i]) if($isunknown(outgoing[i]) || (outgoing[i]>>auto_bits) ||
-      outgoing[i]==listen_xon || outgoing[i]==listen_xoff) return;
+  if(formats.size() && formats.size()!=outgoing.size()) return;
+  default_fmt='{auto_ticks,auto_bits,auto_parity,auto_stops};
+  foreach(outgoing[i]) begin
+    uart_chk_pkg::format_t fmt;
+    fmt=formats.size()?formats[i]:default_fmt;
+    if(!uart_chk_pkg::valid_format(fmt,0) || !(fmt.width inside {[5:9]}) ||
+       $isunknown(outgoing[i]) || (outgoing[i]>>fmt.width) ||
+       outgoing[i]==listen_xon || outgoing[i]==listen_xoff) return;
+  end
   if(outgoing.size()>free_slots) begin status=8; return; end
-  foreach(outgoing[i]) auto_words.push_back(outgoing[i]);
+  foreach(outgoing[i]) begin
+    auto_character_t entry;
+    entry.value=outgoing[i];
+    entry.format=formats.size()?formats[i]:default_fmt;
+    auto_words.push_back(entry);
+  end
   free_slots-=outgoing.size(); status=0;
 endtask
 

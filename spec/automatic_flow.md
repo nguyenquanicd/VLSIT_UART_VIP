@@ -53,3 +53,7 @@ The example starts a session, sends a batch and attempts one receive and drain c
 ~~~
 
 Runtime qualification remains deferred.
+
+## Mixed formats under automatic flow control
+
+See [Queue per character UART formats with automatic flow control](auto_flow_formats.md). Runtime qualification remains NOT_RUN.

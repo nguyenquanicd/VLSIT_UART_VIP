@@ -45,3 +45,7 @@ The example uses a 125 ns reference clock. The host sends 8E1, 7O1.5 and 9N2. Th
 
 
 Runtime qualification remains NOT_RUN.
+
+## Mixed formats under automatic flow control
+
+See [Queue per character UART formats with automatic flow control](auto_flow_formats.md). Runtime qualification remains NOT_RUN.
