@@ -65,3 +65,7 @@ See [Capture changing UART character formats during continuous flow control](cap
 ## Duplex with continuous capture
 
 See [Reuse continuous UART reception during hardware flow duplex](hardware_capture.md). Runtime qualification remains NOT_RUN.
+
+## Multidrop continuous capture
+
+See [Filter nine bit multidrop addresses during continuous UART capture](multidrop_capture.md). Runtime qualification remains NOT_RUN.

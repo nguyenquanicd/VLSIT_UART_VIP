@@ -32,3 +32,7 @@ This option also allows a transmit-only duplex request while the listener runs. 
 
 
 Runtime qualification remains NOT_RUN.
+
+## Multidrop continuous capture
+
+See [Filter nine bit multidrop addresses during continuous UART capture](multidrop_capture.md). Runtime qualification remains NOT_RUN.

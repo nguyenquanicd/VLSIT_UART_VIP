@@ -179,6 +179,9 @@ auto_character_t auto_words[$];
 int unsigned listen_ticks,listen_bits,listen_parity,listen_stops;
 int unsigned listen_depth,listen_high,listen_low;
 byte unsigned listen_xon,listen_xoff;
+uart_chk_pkg::address_filter_t listen_address_filter;
+bit listen_addressed;
+longint unsigned xon_filtered=0;
 longint unsigned listen_epoch,xon_losses;
 longint unsigned xon_cycles=0;
 always @(posedge clk) xon_cycles<=xon_cycles+1;
@@ -193,7 +196,7 @@ function automatic void clear_xon_listener();
   if(auto_tx) begin
     auto_tx=0; auto_epoch++; auto_words.delete(); auto_busy=0; auto_stopped=0; tx=1;
   end
-  xon_capturing=0; xon_sampling=0; xon_paused=0;
+  xon_capturing=0; xon_sampling=0; xon_paused=0; listen_addressed=0;
   listen_epoch++; xon_fifo.delete(); listen_formats.delete(); xon_losses=0; rts_n=1;
 endfunction
 always @(negedge rst_n) clear_xon_listener();
@@ -216,6 +219,17 @@ initial forever begin : persistent_receiver
         rec.control_word=!rec.errors && (rec.value==listen_xon || rec.value==listen_xoff);
         // Flow state advances even if no more history fits.
         if(rec.control_word) xon_paused=rec.value==listen_xoff;
+        else if(listen_address_filter.enable) begin
+          if($isunknown(rec.value[8])) listen_addressed=0;
+          else if(rec.value[8]) begin
+            listen_addressed=!rec.errors &&
+              (((rec.value[7:0] & listen_address_filter.address_mask) ===
+                (listen_address_filter.local_address & listen_address_filter.address_mask)) ||
+               (listen_address_filter.accept_broadcast &&
+                rec.value[7:0]===listen_address_filter.broadcast_address));
+          end
+          if(!listen_addressed) begin xon_filtered++; continue; end
+        end
         if(xon_fifo.size()<listen_depth) xon_fifo.push_back(rec);
         else xon_losses++;
         update_xon_rts();
@@ -228,15 +242,20 @@ end
 
 task automatic start_xon_capture(input int unsigned rx_ticks,rx_bits,rx_parity,rx_stop_halves,
     input byte unsigned xon,xoff,input int unsigned depth,high_mark,low_mark,
-    output int unsigned status,input uart_chk_pkg::format_t formats[$]={});
+    output int unsigned status,input uart_chk_pkg::format_t formats[$]={},
+    input uart_chk_pkg::address_filter_t address_filter='0);
   status=1;
   if(xon_capturing || rst_n!==1 || rx!==1 || !depth || !high_mark ||
      high_mark>depth || low_mark>=high_mark || xon==xoff || (xon>>rx_bits) ||
      (xoff>>rx_bits) || !(rx_bits inside {[5:9]}) || rx_ticks<(majority_rx?8:2) || rx_parity>4 ||
      !(rx_stop_halves inside {2,3,4}) ||
      (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2))) return;
-  foreach(formats[i])
-    if(!uart_chk_pkg::valid_format(formats[i],majority_rx) || !(formats[i].width inside {[5:9]})) return;
+  if(address_filter.enable && rx_bits!=9) return;
+  foreach(formats[i]) begin
+    if(!uart_chk_pkg::valid_format(formats[i],majority_rx) || !(formats[i].width inside {[5:9]}) ||
+       (address_filter.enable && formats[i].width!=9)) return;
+  end
+  listen_address_filter=address_filter; listen_addressed=0; xon_filtered=0;
   listen_formats=formats;
   listen_ticks=rx_ticks; listen_bits=rx_bits; listen_parity=rx_parity;
   listen_stops=rx_stop_halves; listen_xon=xon; listen_xoff=xoff;

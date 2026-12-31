@@ -26,3 +26,7 @@ The example expects 8E1, 7O1.5 and 9N2. Arm continuous capture before the peer b
 
 
 Runtime qualification remains NOT_RUN.
+
+## Multidrop continuous capture
+
+See [Filter nine bit multidrop addresses during continuous UART capture](multidrop_capture.md). Runtime qualification remains NOT_RUN.

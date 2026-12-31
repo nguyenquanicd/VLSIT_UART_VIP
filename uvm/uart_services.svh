@@ -348,6 +348,7 @@ class uart_start_xon_capture_cmd extends uart_service_item;
   int unsigned p_low_mark; // input
   int unsigned p_status; // output
   uart_chk_pkg::format_t p_formats[$];
+  uart_chk_pkg::address_filter_t p_address_filter;
   function new(string name="uart_start_xon_capture_cmd");
     super.new(name);
   endfunction
@@ -365,6 +366,7 @@ class uart_start_xon_capture_cmd extends uart_service_item;
     p_high_mark=src.p_high_mark;
     p_low_mark=src.p_low_mark;
     p_formats=src.p_formats;
+    p_address_filter=src.p_address_filter;
     p_status=src.p_status;
   endfunction
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
@@ -379,7 +381,7 @@ class uart_start_xon_capture_cmd extends uart_service_item;
     if(p_depth!==other.p_depth) return 0;
     if(p_high_mark!==other.p_high_mark) return 0;
     if(p_low_mark!==other.p_low_mark) return 0;
-    if(p_formats!==other.p_formats) return 0;
+    if(p_formats!==other.p_formats || p_address_filter!==other.p_address_filter) return 0;
     if(p_status!==other.p_status) return 0;
     return super.do_compare(rhs,comparer);
   endfunction
@@ -393,7 +395,7 @@ class uart_start_xon_capture_cmd extends uart_service_item;
       p_depth,
       p_high_mark,
       p_low_mark,
-      p_status,p_formats);
+      p_status,p_formats,p_address_filter);
     status=p_status;
   endtask
 endclass
