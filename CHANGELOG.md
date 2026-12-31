@@ -84,3 +84,7 @@ See [three-sample reception](spec/sampling.md) for clocked and real-time voting,
 ## Automatic software flow control
 
 See [automatic flow control](spec/automatic_flow.md) for watermark-driven XON and XOFF, queued transmission, optional CTS gating and graceful shutdown.
+
+## BREAK and character faults
+
+See [BREAK detection and per-character fault controls](spec/break_faults.md) for optional retraining, data corruption, parity and fractional stop faults.

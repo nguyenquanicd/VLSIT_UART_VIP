@@ -35,3 +35,7 @@ See [continuous UART reception](continuous_rx.md) for persistent XON/XOFF state,
 ## UART sampling
 
 See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.
+
+## BREAK and character faults
+
+See [BREAK detection and per-character fault controls](break_faults.md) for optional retraining, data corruption, parity and fractional stop faults.

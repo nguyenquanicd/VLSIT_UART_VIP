@@ -91,3 +91,7 @@ See [automatic flow control](spec/automatic_flow.md) for watermark-driven XON an
 ## Base pin checks
 
 See the [property inventory](spec/pin_checks.md) for strict_pins configuration, signal assumptions and runtime status.
+
+## BREAK and character faults
+
+See [BREAK detection and per-character fault controls](spec/break_faults.md) for optional retraining, data corruption, parity and fractional stop faults.

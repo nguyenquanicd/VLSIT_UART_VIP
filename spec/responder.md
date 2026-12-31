@@ -73,3 +73,7 @@ See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](f
 ## Software flow control
 
 See [XON and XOFF](software_flow.md) for uart_xon_duplex_seq, FIFO-driven controls, CTS interaction and monitor annotations.
+
+## BREAK and character faults
+
+See [BREAK detection and per-character fault controls](break_faults.md) for optional retraining, data corruption, parity and fractional stop faults.
