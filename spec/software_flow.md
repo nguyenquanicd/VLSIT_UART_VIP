@@ -57,3 +57,7 @@ See [three-sample reception](sampling.md) for clocked and real-time voting, erro
 ## Automatic software flow control
 
 See [automatic flow control](automatic_flow.md) for watermark-driven XON and XOFF, queued transmission, optional CTS gating and graceful shutdown.
+
+## Automatic payload release
+
+See [Schedule UART payload release under automatic flow control](auto_release.md). Runtime qualification remains NOT_RUN.

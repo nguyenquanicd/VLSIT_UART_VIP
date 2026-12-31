@@ -22,3 +22,7 @@ Runtime qualification remains NOT_RUN.
 ## Continuous receive formats
 
 See [Capture changing UART character formats during continuous flow control](capture_formats.md). Runtime qualification remains NOT_RUN.
+
+## Automatic payload release
+
+See [Schedule UART payload release under automatic flow control](auto_release.md). Runtime qualification remains NOT_RUN.

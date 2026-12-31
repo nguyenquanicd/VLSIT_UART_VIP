@@ -221,12 +221,15 @@ longint unsigned auto_epoch,auto_sent,auto_xons,auto_xoffs;
 typedef struct packed {
   logic [31:0] value;
   uart_chk_pkg::format_t format;
+  longint unsigned queued_cycle;
+  int unsigned release_ticks;
 } auto_character_t;
 auto_character_t auto_words[$];
 int unsigned listen_ticks,listen_bits,listen_parity,listen_stops;
 int unsigned listen_depth,listen_high,listen_low;
 byte unsigned listen_xon,listen_xoff;
-longint unsigned listen_epoch,xon_losses,xon_cycles;
+longint unsigned listen_epoch,xon_losses;
+longint unsigned xon_cycles=0;
 always @(posedge clk) xon_cycles<=xon_cycles+1;
 
 function automatic void update_xon_rts();
@@ -463,7 +466,10 @@ initial forever begin : automatic_transmitter
         if(auto_hw && cts_n!==0) continue;
         stop_request=rts_n;
         control=stop_request!=auto_stopped;
-        if(!control && (xon_paused || !auto_words.size())) continue;
+        if(!control) begin
+          if(xon_paused || !auto_words.size()) continue;
+          if(xon_cycles-auto_words[0].queued_cycle<auto_words[0].release_ticks) continue;
+        end
         auto_busy=1;
         if(control) begin
           words='{stop_request?listen_xoff:listen_xon};
@@ -505,12 +511,16 @@ endtask
 
 // Admission is all-or-nothing. Capacity includes the in-flight data word.
 task automatic enqueue_auto_flow(input logic [31:0] outgoing[$],
-    output int unsigned free_slots,status,input uart_chk_pkg::format_t formats[$]={});
+    output int unsigned free_slots,status,input uart_chk_pkg::format_t formats[$]={},
+    input int unsigned release_ticks[$]={});
   uart_chk_pkg::format_t default_fmt;
+  longint unsigned queued_cycle;
   free_slots=0; status=1;
   if(!auto_tx || rst_n!==1 || !outgoing.size()) return;
   free_slots=auto_capacity-auto_words.size();
-  if(formats.size() && formats.size()!=outgoing.size()) return;
+  if((formats.size() && formats.size()!=outgoing.size()) ||
+     (release_ticks.size() && release_ticks.size()!=outgoing.size())) return;
+  foreach(release_ticks[i]) if($isunknown(release_ticks[i])) return;
   default_fmt='{auto_ticks,auto_bits,auto_parity,auto_stops};
   foreach(outgoing[i]) begin
     uart_chk_pkg::format_t fmt;
@@ -520,10 +530,13 @@ task automatic enqueue_auto_flow(input logic [31:0] outgoing[$],
        outgoing[i]==listen_xon || outgoing[i]==listen_xoff) return;
   end
   if(outgoing.size()>free_slots) begin status=8; return; end
+  queued_cycle=xon_cycles;
   foreach(outgoing[i]) begin
     auto_character_t entry;
     entry.value=outgoing[i];
     entry.format=formats.size()?formats[i]:default_fmt;
+    entry.queued_cycle=queued_cycle;
+    entry.release_ticks=release_ticks.size()?release_ticks[i]:0;
     auto_words.push_back(entry);
   end
   free_slots-=outgoing.size(); status=0;

@@ -57,3 +57,7 @@ Runtime qualification remains deferred.
 ## Mixed formats under automatic flow control
 
 See [Queue per character UART formats with automatic flow control](auto_flow_formats.md). Runtime qualification remains NOT_RUN.
+
+## Automatic payload release
+
+See [Schedule UART payload release under automatic flow control](auto_release.md). Runtime qualification remains NOT_RUN.
