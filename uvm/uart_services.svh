@@ -690,3 +690,126 @@ class uart_drain_auto_flow_cmd extends uart_service_item;
   endtask
 endclass
 typedef uart_service_seq #(uart_drain_auto_flow_cmd) uart_drain_auto_flow_seq;
+
+
+
+class uart_character_stream_cmd extends uart_service_item;
+  `uvm_object_utils(uart_character_stream_cmd)
+  logic [31:0] p_outgoing[$]; // input
+  int unsigned p_periods[$]; // input
+  int unsigned p_widths[$]; // input
+  int unsigned p_parities[$]; // input
+  int unsigned p_stop_halves[$]; // input
+  int unsigned p_break_ticks[$]; // input
+  int unsigned p_idle_ticks[$]; // input
+  int unsigned p_faults[$]; // input
+  int unsigned p_flip_data[$]; // input
+  bit p_use_cts; // input
+  bit p_honor_pause; // input
+  int unsigned p_cts_budget; // input
+  int unsigned p_rx_ticks; // input
+  int unsigned p_rx_bits; // input
+  int unsigned p_rx_parity; // input
+  int unsigned p_rx_stop_halves; // input
+  int unsigned p_rx_count; // input
+  int unsigned p_start_budget; // input
+  logic [31:0] p_incoming[$]; // output
+  logic [31:0] p_errors[$]; // output
+  int unsigned p_cts_waits[$]; // output
+  int unsigned p_sent; // output
+  int unsigned p_tx_status; // output
+  int unsigned p_rx_status; // output
+  int unsigned p_status; // output
+  function new(string name="uart_character_stream_cmd");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    uart_character_stream_cmd src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected service item")
+    super.do_copy(rhs);
+    p_outgoing=src.p_outgoing;
+    p_periods=src.p_periods;
+    p_widths=src.p_widths;
+    p_parities=src.p_parities;
+    p_stop_halves=src.p_stop_halves;
+    p_break_ticks=src.p_break_ticks;
+    p_idle_ticks=src.p_idle_ticks;
+    p_faults=src.p_faults;
+    p_flip_data=src.p_flip_data;
+    p_use_cts=src.p_use_cts;
+    p_honor_pause=src.p_honor_pause;
+    p_cts_budget=src.p_cts_budget;
+    p_rx_ticks=src.p_rx_ticks;
+    p_rx_bits=src.p_rx_bits;
+    p_rx_parity=src.p_rx_parity;
+    p_rx_stop_halves=src.p_rx_stop_halves;
+    p_rx_count=src.p_rx_count;
+    p_start_budget=src.p_start_budget;
+    p_incoming=src.p_incoming;
+    p_errors=src.p_errors;
+    p_cts_waits=src.p_cts_waits;
+    p_sent=src.p_sent;
+    p_tx_status=src.p_tx_status;
+    p_rx_status=src.p_rx_status;
+    p_status=src.p_status;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    uart_character_stream_cmd other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(p_outgoing!==other.p_outgoing) return 0;
+    if(p_periods!==other.p_periods) return 0;
+    if(p_widths!==other.p_widths) return 0;
+    if(p_parities!==other.p_parities) return 0;
+    if(p_stop_halves!==other.p_stop_halves) return 0;
+    if(p_break_ticks!==other.p_break_ticks) return 0;
+    if(p_idle_ticks!==other.p_idle_ticks) return 0;
+    if(p_faults!==other.p_faults) return 0;
+    if(p_flip_data!==other.p_flip_data) return 0;
+    if(p_use_cts!==other.p_use_cts) return 0;
+    if(p_honor_pause!==other.p_honor_pause) return 0;
+    if(p_cts_budget!==other.p_cts_budget) return 0;
+    if(p_rx_ticks!==other.p_rx_ticks) return 0;
+    if(p_rx_bits!==other.p_rx_bits) return 0;
+    if(p_rx_parity!==other.p_rx_parity) return 0;
+    if(p_rx_stop_halves!==other.p_rx_stop_halves) return 0;
+    if(p_rx_count!==other.p_rx_count) return 0;
+    if(p_start_budget!==other.p_start_budget) return 0;
+    if(p_incoming!==other.p_incoming) return 0;
+    if(p_errors!==other.p_errors) return 0;
+    if(p_cts_waits!==other.p_cts_waits) return 0;
+    if(p_sent!==other.p_sent) return 0;
+    if(p_tx_status!==other.p_tx_status) return 0;
+    if(p_rx_status!==other.p_rx_status) return 0;
+    if(p_status!==other.p_status) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
+  virtual task execute(virtual uart_if bus);
+    bus.character_stream(p_outgoing,
+      p_periods,
+      p_widths,
+      p_parities,
+      p_stop_halves,
+      p_break_ticks,
+      p_idle_ticks,
+      p_faults,
+      p_flip_data,
+      p_use_cts,
+      p_honor_pause,
+      p_cts_budget,
+      p_rx_ticks,
+      p_rx_bits,
+      p_rx_parity,
+      p_rx_stop_halves,
+      p_rx_count,
+      p_start_budget,
+      p_incoming,
+      p_errors,
+      p_cts_waits,
+      p_sent,
+      p_tx_status,
+      p_rx_status,
+      p_status);
+    status=p_status;
+  endtask
+endclass
+typedef uart_service_seq #(uart_character_stream_cmd) uart_character_stream_seq;

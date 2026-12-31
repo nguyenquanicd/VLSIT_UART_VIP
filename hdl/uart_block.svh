@@ -496,3 +496,105 @@ task automatic drain_auto_flow(input int unsigned wait_budget,input bit stop_aft
   if(stop_after) begin auto_tx=0; auto_epoch++; tx=1; end
   status=0;
 endtask
+
+// Per-character TX timing with simultaneous bounded reception.
+// BREAK and post-character gaps use reference ticks, independent of baud.
+task automatic character_stream(input logic [31:0] outgoing[$],
+    input int unsigned periods[$],widths[$],parities[$],stop_halves[$],
+    input int unsigned break_ticks[$],idle_ticks[$],faults[$],flip_data[$],
+    input bit use_cts,honor_pause,input int unsigned cts_budget,
+    input int unsigned rx_ticks,rx_bits,rx_parity,rx_stop_halves,rx_count,start_budget,
+    output logic [31:0] incoming[$],errors[$],output int unsigned cts_waits[$],
+    output int unsigned sent,tx_status,rx_status,status);
+  bit finished;
+  int unsigned n;
+  sent=0; tx_status=0; rx_status=0; status=1;
+  incoming.delete(); errors.delete(); cts_waits.delete();
+  n=outgoing.size();
+  if(!n || (xon_capturing && rx_count) || auto_tx ||
+     (honor_pause && !xon_capturing) || ((use_cts || honor_pause) && !cts_budget) ||
+     periods.size()!=n || widths.size()!=n || parities.size()!=n ||
+     stop_halves.size()!=n || (break_ticks.size() && break_ticks.size()!=n) ||
+     (idle_ticks.size() && idle_ticks.size()!=n) || (faults.size() && faults.size()!=n) ||
+     (flip_data.size() && flip_data.size()!=n)) return;
+  if(rx_count && (!start_budget || rx_ticks<(majority_rx?8:2) ||
+     !(rx_bits inside {[5:9]}) || rx_parity>4 || !(rx_stop_halves inside {2,3,4}) ||
+     (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2)))) return;
+  foreach(outgoing[i]) begin
+    int unsigned flags;
+    flags=faults.size()?faults[i]:0;
+    if(periods[i]<2 || !(widths[i] inside {[5:9]}) || parities[i]>4 ||
+       !(stop_halves[i] inside {2,3,4}) || (stop_halves[i]==3 && periods[i]%2) ||
+       $isunknown(outgoing[i]) || (outgoing[i]>>widths[i]) ||
+       (flip_data.size() && (flip_data[i]>>widths[i])) ||
+       flags>15 || (flags[0] && !parities[i]) ||
+       (flags[2] && stop_halves[i]!=4) || (flags[3] && stop_halves[i]!=3)) return;
+  end
+  if(rst_n!==1) begin idle(); status=6; return; end
+  tx=1; if(!xon_capturing) rts_n=rx_count==0;
+  fork begin
+    fork
+      begin
+        fork
+          begin
+            tick();
+            foreach(outgoing[i]) begin
+              int unsigned flags,changed,waited;
+              bit check_bit;
+              flags=faults.size()?faults[i]:0;
+              changed=flip_data.size()?flip_data[i]:0;
+              waited=0; check_bit=0;
+              while(((use_cts && cts_n!==0) || (honor_pause && xon_paused)) &&
+                    waited<cts_budget) begin tick(); waited++; end
+              cts_waits.push_back(waited);
+              if(use_cts && cts_n!==0) begin tx_status=3; break; end
+              if(honor_pause && xon_paused) begin tx_status=5; break; end
+              if(break_ticks.size() && break_ticks[i]) begin
+                tx=0; repeat(break_ticks[i]) tick();
+                tx=1; repeat(periods[i]) tick();
+              end
+              tx=0; repeat(periods[i]) tick();
+              for(int j=0;j<widths[i];j++) begin
+                tx=outgoing[i][j]^changed[j]; check_bit^=outgoing[i][j];
+                repeat(periods[i]) tick();
+              end
+              if(parities[i]) begin
+                case(parities[i])
+                  2: check_bit=!check_bit;
+                  3: check_bit=1;
+                  4: check_bit=0;
+                endcase
+                tx=check_bit^flags[0]; repeat(periods[i]) tick();
+              end
+              tx=!flags[1]; repeat(periods[i]) tick();
+              if(stop_halves[i]==4) begin tx=!flags[2]; repeat(periods[i]) tick(); end
+              if(stop_halves[i]==3) begin tx=!flags[3]; repeat(periods[i]/2) tick(); end
+              sent++;
+              if(!tx) begin tx=1; repeat(periods[i]) tick(); end
+              if(idle_ticks.size()) repeat(idle_ticks[i]) tick();
+            end
+            tx=1;
+          end
+          begin
+            bit need_idle,sampling;
+            repeat(rx_count) begin
+              bit started;
+              logic [31:0] word_value,err;
+              capture_flow_word(rx_ticks,rx_bits,rx_parity,rx_stop_halves,start_budget,
+                                need_idle,sampling,started,word_value,err);
+              if(!started) begin rx_status=4; break; end
+              incoming.push_back(word_value); errors.push_back(err);
+              if(err) rx_status=2;
+            end
+            if(!xon_capturing) rts_n=1;
+          end
+        join
+        finished=1;
+      end
+      wait(rst_n!==1);
+    join_any
+    disable fork;
+  end join
+  idle();
+  status=(!finished || rst_n!==1)?6:(tx_status?tx_status:rx_status);
+endtask

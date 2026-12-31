@@ -46,3 +46,7 @@ Set fault_enable to apply the following per-character controls to queued and key
 A forced low on the final stop interval adds a high recovery bit for a distinct next start. Combine flags to inject multiple faults. faulted_characters counts payload characters submitted with nonzero controls even if the configured format omits a selected symbol. Automatically generated XON and XOFF bypass these controls. User-queued control characters are payload.
 
 Runtime qualification remains NOT_RUN.
+
+## Controller character streams
+
+See [timed character streams](character_stream.md) for BREAK training, independent character formats, injected faults and RX ownership.

@@ -88,3 +88,7 @@ See [automatic flow control](spec/automatic_flow.md) for watermark-driven XON an
 ## BREAK and character faults
 
 See [BREAK detection and per-character fault controls](spec/break_faults.md) for optional retraining, data corruption, parity and fractional stop faults.
+
+## Controller character streams
+
+See [timed character streams](spec/character_stream.md) for BREAK training, independent character formats, injected faults and RX ownership.
