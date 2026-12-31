@@ -49,3 +49,7 @@ Runtime qualification remains NOT_RUN.
 ## Mixed formats under automatic flow control
 
 See [Queue per character UART formats with automatic flow control](auto_flow_formats.md). Runtime qualification remains NOT_RUN.
+
+## Continuous receive formats
+
+See [Capture changing UART character formats during continuous flow control](capture_formats.md). Runtime qualification remains NOT_RUN.

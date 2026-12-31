@@ -345,6 +345,7 @@ class uart_start_xon_capture_cmd extends uart_service_item;
   int unsigned p_high_mark; // input
   int unsigned p_low_mark; // input
   int unsigned p_status; // output
+  uart_chk_pkg::format_t p_formats[$];
   function new(string name="uart_start_xon_capture_cmd");
     super.new(name);
   endfunction
@@ -361,6 +362,7 @@ class uart_start_xon_capture_cmd extends uart_service_item;
     p_depth=src.p_depth;
     p_high_mark=src.p_high_mark;
     p_low_mark=src.p_low_mark;
+    p_formats=src.p_formats;
     p_status=src.p_status;
   endfunction
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
@@ -375,6 +377,7 @@ class uart_start_xon_capture_cmd extends uart_service_item;
     if(p_depth!==other.p_depth) return 0;
     if(p_high_mark!==other.p_high_mark) return 0;
     if(p_low_mark!==other.p_low_mark) return 0;
+    if(p_formats!==other.p_formats) return 0;
     if(p_status!==other.p_status) return 0;
     return super.do_compare(rhs,comparer);
   endfunction
@@ -388,7 +391,7 @@ class uart_start_xon_capture_cmd extends uart_service_item;
       p_depth,
       p_high_mark,
       p_low_mark,
-      p_status);
+      p_status,p_formats);
     status=p_status;
   endtask
 endclass
@@ -406,6 +409,7 @@ class uart_read_xon_capture_cmd extends uart_service_item;
   longint unsigned p_lost; // output
   bit p_paused; // output
   int unsigned p_status; // output
+  uart_chk_pkg::format_t p_formats[$];
   function new(string name="uart_read_xon_capture_cmd");
     super.new(name);
   endfunction
@@ -421,6 +425,7 @@ class uart_read_xon_capture_cmd extends uart_service_item;
     p_stamps=src.p_stamps;
     p_lost=src.p_lost;
     p_paused=src.p_paused;
+    p_formats=src.p_formats;
     p_status=src.p_status;
   endfunction
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
@@ -434,11 +439,12 @@ class uart_read_xon_capture_cmd extends uart_service_item;
     if(p_stamps!==other.p_stamps) return 0;
     if(p_lost!==other.p_lost) return 0;
     if(p_paused!==other.p_paused) return 0;
+    if(p_formats!==other.p_formats) return 0;
     if(p_status!==other.p_status) return 0;
     return super.do_compare(rhs,comparer);
   endfunction
   virtual task execute(virtual uart_if bus);
-    bus.read_xon_capture(p_minimum,
+    bus.read_xon_capture_detailed(p_minimum,
       p_maximum,
       p_wait_budget,
       p_values,
@@ -446,7 +452,7 @@ class uart_read_xon_capture_cmd extends uart_service_item;
       p_stamps,
       p_lost,
       p_paused,
-      p_status);
+      p_status,p_formats);
     status=p_status;
   endtask
 endclass

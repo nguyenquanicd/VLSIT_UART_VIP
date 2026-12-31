@@ -57,3 +57,7 @@ See [three-sample reception](sampling.md) for clocked and real-time voting, erro
 ## Automatic software flow control
 
 See [automatic flow control](automatic_flow.md) for watermark-driven XON and XOFF, queued transmission, optional CTS gating and graceful shutdown.
+
+## Continuous receive formats
+
+See [Capture changing UART character formats during continuous flow control](capture_formats.md). Runtime qualification remains NOT_RUN.

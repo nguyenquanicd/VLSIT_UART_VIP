@@ -86,18 +86,29 @@ endtask
 
 // Bounded full duplex with active-low hardware flow control. Stop duration
 // is measured in half bits (2, 3 or 4). Error flags match the receiver.
-task automatic capture_flow_word(input int unsigned rx_ticks,rx_bits,rx_parity,
+uart_chk_pkg::format_t listen_formats[$];
+
+task automatic capture_flow_formatted(input int unsigned rx_ticks,rx_bits,rx_parity,
     rx_stop_halves,start_budget,inout bit need_idle,ref bit sampling,output bit started,
-    output logic [31:0] word_value,err);
+    output logic [31:0] word_value,err,input bit use_schedule,
+    output uart_chk_pkg::format_t sampled_format);
+  bit scheduled;
+  uart_chk_pkg::format_t fallback;
   int unsigned waited,low_samples;
   logic expected,observed,prev1,prev2;
+  fallback='{rx_ticks,rx_bits,rx_parity,rx_stop_halves};
+  sampled_format=fallback; scheduled=0;
   waited=0; low_samples=0; started=0; sampling=0;
   while(waited<start_budget) begin
     sample_edge(); waited++;
     if(rx===1) need_idle=0;
+    if(!sampling && !need_idle && rx===0) begin
+      scheduled=use_schedule && listen_formats.size()!=0;
+      sampled_format=scheduled?listen_formats[0]:fallback;
+    end
     if(majority_rx) begin
       if(!sampling && !need_idle && rx===0) begin sampling=1; low_samples=0; end
-      if(sampling && low_samples++==rx_ticks/2+1) begin
+      if(sampling && low_samples++==sampled_format.ticks/2+1) begin
         if(prev2!==prev1 || prev1!==rx) noisy_samples++;
         if(uart_chk_pkg::majority(prev2,prev1,rx)===0) begin started=1; break; end
         sampling=0;
@@ -106,34 +117,43 @@ task automatic capture_flow_word(input int unsigned rx_ticks,rx_bits,rx_parity,
     end else begin
       sampling=!need_idle && rx===0;
       if(!sampling) low_samples=0;
-      else if(++low_samples>rx_ticks/2) begin started=1; break; end
+      else if(++low_samples>sampled_format.ticks/2) begin started=1; break; end
     end
   end
   if(!started) begin sampling=0; return; end
+  if(scheduled) void'(listen_formats.pop_front());
   word_value=0; err=0;
-  for(int j=0;j<rx_bits;j++) begin
-    receive_sample(rx_ticks,0,0,observed); word_value[j]=observed;
+  for(int j=0;j<sampled_format.width;j++) begin
+    receive_sample(sampled_format.ticks,0,0,observed); word_value[j]=observed;
     if($isunknown(observed)) err[2]=1;
   end
-  if(rx_parity) begin
+  if(sampled_format.parity) begin
     expected=^word_value;
-    case(rx_parity)
+    case(sampled_format.parity)
       2: expected=!expected;
       3: expected=1;
       4: expected=0;
     endcase
-    receive_sample(rx_ticks,0,0,observed);
+    receive_sample(sampled_format.ticks,0,0,observed);
     err[0]=$isunknown(expected) || observed!==expected;
   end
-  repeat(rx_stop_halves/2) begin
-    receive_sample(rx_ticks,0,0,observed);
+  repeat(sampled_format.halves/2) begin
+    receive_sample(sampled_format.ticks,0,0,observed);
     if(observed!==1) err[1]=1;
   end
-  if(rx_stop_halves==3) begin
-    receive_sample(rx_ticks/2+rx_ticks/4,0,0,observed);
+  if(sampled_format.halves==3) begin
+    receive_sample(sampled_format.ticks/2+sampled_format.ticks/4,0,0,observed);
     if(observed!==1) err[1]=1;
   end
   need_idle=observed!==1; sampling=0;
+endtask
+
+task automatic capture_flow_word(input int unsigned rx_ticks,rx_bits,rx_parity,
+    rx_stop_halves,start_budget,inout bit need_idle,ref bit sampling,output bit started,
+    output logic [31:0] word_value,err);
+  uart_chk_pkg::format_t ignored;
+  capture_flow_formatted(rx_ticks,rx_bits,rx_parity,rx_stop_halves,start_budget,
+                       need_idle,sampling,started,word_value,err,0,ignored);
 endtask
 
 task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
@@ -191,6 +211,7 @@ typedef struct packed {
   logic [31:0] value,errors;
   bit control_word;
   longint unsigned stamp;
+  uart_chk_pkg::format_t format;
 } xon_record_t;
 xon_record_t xon_fifo[$];
 bit xon_paused,xon_sampling;
@@ -219,7 +240,7 @@ function automatic void clear_xon_listener();
     auto_tx=0; auto_epoch++; auto_words.delete(); auto_busy=0; auto_stopped=0; tx=1;
   end
   xon_capturing=0; xon_sampling=0; xon_paused=0;
-  listen_epoch++; xon_fifo.delete(); xon_losses=0; rts_n=1;
+  listen_epoch++; xon_fifo.delete(); listen_formats.delete(); xon_losses=0; rts_n=1;
 endfunction
 always @(negedge rst_n) clear_xon_listener();
 
@@ -233,8 +254,8 @@ initial forever begin : persistent_receiver
       forever begin
         bit started;
         xon_record_t rec;
-        capture_flow_word(listen_ticks,listen_bits,listen_parity,listen_stops,'1,
-                          need_idle,xon_sampling,started,rec.value,rec.errors);
+        capture_flow_formatted(listen_ticks,listen_bits,listen_parity,listen_stops,'1,
+                               need_idle,xon_sampling,started,rec.value,rec.errors,1,rec.format);
         if(epoch!=listen_epoch || rst_n!==1) break;
         if(!started) continue;
         rec.stamp=xon_cycles;
@@ -253,13 +274,16 @@ end
 
 task automatic start_xon_capture(input int unsigned rx_ticks,rx_bits,rx_parity,rx_stop_halves,
     input byte unsigned xon,xoff,input int unsigned depth,high_mark,low_mark,
-    output int unsigned status);
+    output int unsigned status,input uart_chk_pkg::format_t formats[$]={});
   status=1;
   if(xon_capturing || rst_n!==1 || rx!==1 || !depth || !high_mark ||
      high_mark>depth || low_mark>=high_mark || xon==xoff || (xon>>rx_bits) ||
      (xoff>>rx_bits) || !(rx_bits inside {[5:9]}) || rx_ticks<(majority_rx?8:2) || rx_parity>4 ||
      !(rx_stop_halves inside {2,3,4}) ||
      (rx_stop_halves==3 && (rx_ticks<4 || rx_ticks%2))) return;
+  foreach(formats[i])
+    if(!uart_chk_pkg::valid_format(formats[i],majority_rx) || !(formats[i].width inside {[5:9]})) return;
+  listen_formats=formats;
   listen_ticks=rx_ticks; listen_bits=rx_bits; listen_parity=rx_parity;
   listen_stops=rx_stop_halves; listen_xon=xon; listen_xoff=xoff;
   listen_depth=depth; listen_high=high_mark; listen_low=low_mark;
@@ -267,12 +291,13 @@ task automatic start_xon_capture(input int unsigned rx_ticks,rx_bits,rx_parity,r
   xon_capturing=1; update_xon_rts(); status=0;
 endtask
 
-task automatic read_xon_capture(input int unsigned minimum,maximum,wait_budget,
+task automatic read_xon_capture_detailed(input int unsigned minimum,maximum,wait_budget,
     output logic [31:0] values[$],flags[$],output longint unsigned stamps[$],
-    output longint unsigned lost,output bit paused,output int unsigned status);
+    output longint unsigned lost,output bit paused,output int unsigned status,
+    output uart_chk_pkg::format_t formats[$]);
   int unsigned waited;
   longint unsigned epoch;
-  values.delete(); flags.delete(); stamps.delete(); lost=0; paused=xon_paused; status=1;
+  formats.delete(); values.delete(); flags.delete(); stamps.delete(); lost=0; paused=xon_paused; status=1;
   if(!xon_capturing || minimum>listen_high || (maximum && minimum>maximum)) return;
   epoch=listen_epoch; waited=0;
   while(xon_fifo.size()<minimum && epoch==listen_epoch && waited<wait_budget) begin
@@ -286,11 +311,20 @@ task automatic read_xon_capture(input int unsigned minimum,maximum,wait_budget,
     values.push_back(rec.value);
     flags.push_back(rec.errors | (rec.control_word?32'h100:0));
     stamps.push_back(rec.stamp);
+    formats.push_back(rec.format);
     if(rec.errors && !status) status=2;
   end
   lost=xon_losses; xon_losses=0; paused=xon_paused;
   if(lost) status=6;
   update_xon_rts();
+endtask
+
+task automatic read_xon_capture(input int unsigned minimum,maximum,wait_budget,
+    output logic [31:0] values[$],flags[$],output longint unsigned stamps[$],
+    output longint unsigned lost,output bit paused,output int unsigned status);
+  uart_chk_pkg::format_t ignored[$];
+  read_xon_capture_detailed(minimum,maximum,wait_budget,values,flags,stamps,
+                            lost,paused,status,ignored);
 endtask
 
 task automatic stop_xon_capture(input bit discard,output int unsigned status);

@@ -18,3 +18,7 @@ The receiver must know the actual order of formats, including any interleaved co
 
 
 Runtime qualification remains NOT_RUN.
+
+## Continuous receive formats
+
+See [Capture changing UART character formats during continuous flow control](capture_formats.md). Runtime qualification remains NOT_RUN.
