@@ -87,3 +87,7 @@ See [three-sample reception](spec/sampling.md) for clocked and real-time voting,
 ## Automatic software flow control
 
 See [automatic flow control](spec/automatic_flow.md) for watermark-driven XON and XOFF, queued transmission, optional CTS gating and graceful shutdown.
+
+## Base pin checks
+
+See the [property inventory](spec/pin_checks.md) for strict_pins configuration, signal assumptions and runtime status.

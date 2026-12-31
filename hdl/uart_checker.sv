@@ -11,4 +11,15 @@ interface uart_checker(
     !tx || !rx || $changed(tx) || $changed(rx));
   c_uart_fault_condition: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
      (1));
- endinterface
+
+  // Opt in before releasing reset. These checks assume connected pins.
+  bit strict_pins=0;
+  a_uart_receive: assert property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    (1) |-> (!$isunknown(rx))) else $error("UART_PIN_RECEIVE");
+  c_uart_receive_trigger: cover property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    (1));
+  a_uart_start: assert property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    ($past(rst_n)===1 && $fell(tx)) |-> ($past(tx)===1)) else $error("UART_PIN_START");
+  c_uart_start_trigger: cover property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    ($past(rst_n)===1 && $fell(tx)));
+endinterface
