@@ -2,6 +2,8 @@
 
 Cross-connect each active-low RTS output to the opposite CTS input. Use one driver per line. A low CTS grants a new character. A change during a frame takes effect at the next boundary. Use flow_duplex as the sole active owner of tx and rts_n for the duration of the call.
 
+Use [modem status and local loopback](modem_status.md) when exercising DTR, DSR, RI or DCD alongside RTS/CTS.
+
 ## Addressed transfer
 
 This fragment assumes a 10 ns clock. Configure the peer before starting its receive loop. Set monitor_divisor to 16, monitor_bits to 9, monitor_stops to 1 and monitor_half_stop to 1. The address mark selects station 0x42. The sequence below only transmits.
