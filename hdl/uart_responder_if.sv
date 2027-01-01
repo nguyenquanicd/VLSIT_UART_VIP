@@ -61,6 +61,8 @@ interface uart_responder_if  (
   bit rs485_enable;
   logic rs485_de=0;
   wire rs485_peer_de;
+  wire rs485_bus_echo;
+  uart_rs485_echo_if rs485_echo(clk,rst_n,rs485_de,rx,rs485_bus_echo);
   time rs485_lead=0,rs485_guard=0;
   bit software_flow,remote_paused,local_pause,announced_pause;
   byte unsigned xon=8'h11,xoff=8'h13;

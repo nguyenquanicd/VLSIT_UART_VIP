@@ -7,6 +7,8 @@ interface uart_if(input logic clk, rst_n);
   logic rts_n=1;
   bit rs485_enable;
   logic rs485_de=0;
+  wire rs485_bus_echo;
+  uart_rs485_echo_if rs485_echo(clk,rst_n,rs485_de,tx,rs485_bus_echo);
   int unsigned rs485_lead_ticks=0,rs485_guard_ticks=0;
   bit xon_capturing,auto_tx;
   modport flow_peer(input tx,rts_n,output rx,cts_n);

@@ -27,6 +27,28 @@ initial begin
 end
 ~~~
 
-Choose one transaction owner for the link. This feature controls digital drive timing. Electrical differential levels, arbitration and collision recovery are separate from direction timing. The basic transfer, block and duplex tasks, flow-controlled and XON/XOFF transfers, character streams and automatic queue share this direction policy. Automatic XON/XOFF control characters also assert direction. For a block containing only a BREAK, the driver covers the BREAK, mark and guard.
+Choose one transaction owner per driver. The basic transfer, block and duplex tasks, flow-controlled and XON/XOFF transfers, character streams and automatic queue share this direction policy. Automatic XON/XOFF control characters also assert direction. For a block containing only a BREAK, the driver covers the BREAK, mark and guard.
+
+## Bus echo monitoring
+
+For diagnostics during half-duplex drive, connect the resolved bus directly to each endpoint's `rs485_bus_echo` input and set `rs485_echo.enable`. This input can stay live while the existing receiver inputs remain gated during local transmit. The controller compares its TX pin with the echo. The responder compares its outgoing RX pin from the host's perspective with its own echo. Each observer samples only while its local DE is asserted. This covers bits from all existing transmit services, including BREAK and automatic flow control. It also works during lead and guard intervals if the driver is enabled then.
+
+~~~systemverilog
+assign host.rs485_bus_echo = serial_bus;
+assign device.rs485_bus_echo = serial_bus;
+
+initial begin
+  host.rs485_echo.enable = 1;
+  device.rs485_echo.enable = 1;
+  host.rs485_echo.settle_ticks = 1;
+  host.rs485_echo.confirm_ticks = 2;
+end
+~~~
+
+The first `settle_ticks` reference-clock samples after sampled DE assertion or a sampled TX transition are blanked. The observer reports after `confirm_ticks` consecutive differing samples with the same known TX value. Both settings default to 1. Setting either to 0 makes the associated check effective at the first eligible sample. Use a clock fast enough to leave the configured settle and confirmation samples within the shortest transmitted interval. A bench can instantiate `uart_rs485_echo_if` independently on the observable clock, reset, DE, TX and echo of any node, including an external RTL DUT.
+
+Wait for `echo_fault` or compare `fault_count` between transactions. Each continuous bad interval reports once. A matching echo, unknown TX, sampled DE release or sampled disable re-arms detection. Reset clears the count and snapshot. `last_status` distinguishes a known opposite level (`ECHO_MISMATCH`), an indeterminate sample (`ECHO_UNKNOWN`) and an undriven sample (`ECHO_OPEN`). `last_tx`, `last_echo` and `last_fault_at` capture the triggering sample. A resolved X can indicate conflicting drive in a digital model. Transmitters driving the same level produce no echo discrepancy. The diagnostic leaves driver timing and retry policy under bench control. Runtime qualification remains NOT_RUN.
 
 [Microchip USART reference, RS-485 transmit enable and guard time](https://onlinedocs.microchip.com/oxy/GUID-23E87D1E-D394-4999-8B0C-DC4246E39160-en-US-8/GUID-9AA4A9A4-390D-440C-92C9-9CE577ABA8C4.html)
+
+[Espressif UART reference, RS-485 receiver echo and clash detection](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/uart.html#overview-of-rs485-specific-communication-0ptions)
