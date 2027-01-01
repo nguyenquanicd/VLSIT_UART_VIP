@@ -293,6 +293,102 @@ interface uart_responder_if  (
     if(a!==b || b!==c) noisy_samples++;
     result=uart_chk_pkg::majority(a,b,c);
   endtask
+
+  // Validate a complete synchronization character before replacing period_ns.
+  bit verify_training_edges;
+  realtime training_min_bit_ns, training_max_bit_ns;
+  real training_tolerance=0.05;
+  int unsigned training_rejects=0;
+
+  function automatic bit configure_edge_training(input realtime min_bit_ns,max_bit_ns,
+                                                   input real tolerance=0.05);
+    if (running || !(min_bit_ns>=0.001 && max_bit_ns>=min_bit_ns &&
+                     tolerance>=0 && tolerance<0.5)) return 0;
+    training_min_bit_ns=min_bit_ns;
+    training_max_bit_ns=max_bit_ns;
+    training_tolerance=tolerance;
+    verify_training_edges=1;
+    return 1;
+  endfunction
+
+  task automatic await_training_transition(input realtime deadline, output bit changed);
+    realtime remaining;
+    changed=0;
+    remaining=deadline-$realtime;
+    if (remaining<=0) return;
+    fork begin
+      fork
+        begin @(tx); changed=1; end
+        #(remaining);
+      join_any
+      disable fork;
+    end join
+  endtask
+
+  task automatic train_on_edges(output bit trained);
+    bit symbols[$], expected[$], changed;
+    int unsigned boundaries[$];
+    realtime edge_times[$];
+    realtime started, deadline, candidate, stop_check;
+    trained=0;
+    if (!bits_per_word || bits_per_word>32 || !stops || parity>4)
+      $fatal(1,"Bad UART training format");
+    symbols.push_back(0);
+    for (int i=0;i<bits_per_word;i++) symbols.push_back(training_word[i]);
+    if (parity) symbols.push_back(parity_bit(training_word));
+    symbols.push_back(1);
+    for (int i=1;i<symbols.size();i++) if (symbols[i]!=symbols[i-1]) begin
+      boundaries.push_back(i);
+      expected.push_back(symbols[i]);
+    end
+    if (boundaries.size()<2 || training_min_bit_ns<0.001 ||
+        training_max_bit_ns<training_min_bit_ns)
+      $fatal(1,"Edge training requires a bounded baud range and a multi-edge training word");
+
+    // Ignore transitions to low from X/Z while searching for the first start.
+    wait(tx===1);
+    forever begin
+      @(tx);
+      if (tx===0) break;
+      if (tx!==1) wait(tx===1);
+    end
+    started=$realtime;
+    edge_times.push_back(started);
+    foreach (boundaries[i]) begin
+      deadline=started+boundaries[i]*training_max_bit_ns+0.001;
+      if (max_training_ns>0 && deadline>started+max_training_ns)
+        deadline=started+max_training_ns;
+      await_training_transition(deadline,changed);
+      if (!changed) begin training_timeouts++; return; end
+      if (tx!==expected[i]) return;
+      edge_times.push_back($realtime);
+    end
+
+    candidate=(edge_times[$]-started)/boundaries[$];
+    if (candidate<training_min_bit_ns || candidate>training_max_bit_ns) return;
+    foreach (boundaries[i]) begin
+      int unsigned width;
+      realtime interval, error_ns;
+      width=i==0?boundaries[i]:boundaries[i]-boundaries[i-1];
+      interval=edge_times[i+1]-edge_times[i];
+      error_ns=interval-width*candidate;
+      if ((error_ns<0?-error_ns:error_ns)>width*candidate*training_tolerance+0.001)
+        return;
+    end
+
+    // Validate the stop level late enough to include a fractional stop.
+    // Leave the final quarter bit for arming the subsequent start detector.
+    stop_check=started+candidate*(symbols.size()-1+stops+(rx_half_stop?0.5:0.0)-0.25);
+    if (max_training_ns>0 && stop_check>started+max_training_ns) begin
+      training_timeouts++;
+      return;
+    end
+    await_training_transition(stop_check,changed);
+    if (changed || tx!==1) return;
+    period_ns=candidate;
+    trained=1;
+  endtask
+
   task automatic respond();
     refresh_rts();
     fork
@@ -316,6 +412,12 @@ interface uart_responder_if  (
         uart_chk_pkg::format_t fmt;
         bit scheduled;
         logic observed;
+        if(autobaud && verify_training_edges) begin
+          bit trained;
+          train_on_edges(trained);
+          if(!trained) begin training_rejects++; continue; end
+          autobaud=0;
+        end
         if(autobaud) begin
           realtime t;
           int zeros;

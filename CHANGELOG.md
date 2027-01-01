@@ -120,3 +120,7 @@ See [Filter nine bit multidrop addresses during continuous UART capture](spec/mu
 ## BREAK and idle timing in automatic flow mode
 
 See [UART BREAK and idle timing in automatic flow mode](spec/auto_flow_break.md). Runtime qualification remains NOT_RUN.
+
+## Multi-edge UART baud training
+
+Validate the synchronization pattern and stop level before committing a new receive period. See [edge training](spec/edge_training.md).

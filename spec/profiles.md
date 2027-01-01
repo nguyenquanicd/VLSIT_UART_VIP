@@ -4,6 +4,8 @@
 
 Set training_word before enabling autobaud. The first low run covers start and trailing zeros. Set tx_bits, tx_parity, tx_stops and tx_period_ns for the transmit side. A zero width inherits the RX format. Enable mirror_enable to consume copies from mirror while UVM drains requests. mirror_drops counts overflow.
 
+See [multi-edge baud training](edge_training.md) for optional validation of the entire synchronization character.
+
 ## Integration
 
 Choose deadlines above valid low and flow-control intervals. A permanently low RX pin can signal a fault but cannot carry new characters.
