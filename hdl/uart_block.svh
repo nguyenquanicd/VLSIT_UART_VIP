@@ -173,7 +173,7 @@ typedef struct packed {
   logic [31:0] value;
   uart_chk_pkg::format_t format;
   longint unsigned queued_cycle;
-  int unsigned release_ticks;
+  int unsigned release_ticks,break_ticks,idle_ticks;
 } auto_character_t;
 auto_character_t auto_words[$];
 int unsigned listen_ticks,listen_bits,listen_parity,listen_stops;
@@ -515,10 +515,16 @@ initial forever begin : automatic_transmitter
         end else begin
           words='{auto_words[0].value};
           fmt=auto_words[0].format;
+          // Keep the BREAK, mark and training character together.
+          if(auto_words[0].break_ticks) begin
+            tx=0; repeat(auto_words[0].break_ticks) tick();
+            tx=1; repeat(fmt.ticks) tick();
+          end
         end
         transfer_block(0,fmt.ticks,fmt.width,fmt.parity,fmt.halves/2,0,
                        words,unused,flags,rc);
         if(fmt.halves==3) repeat(fmt.ticks/2) tick();
+        if(!control) repeat(auto_words[0].idle_ticks) tick();
         if(!auto_tx || epoch!=auto_epoch || rst_n!==1) break;
         if(control) begin
           auto_stopped=stop_request;
@@ -550,15 +556,19 @@ endtask
 // Admission is all-or-nothing. Capacity includes the in-flight data word.
 task automatic enqueue_auto_flow(input logic [31:0] outgoing[$],
     output int unsigned free_slots,status,input uart_chk_pkg::format_t formats[$]={},
-    input int unsigned release_ticks[$]={});
+    input int unsigned release_ticks[$]={},break_ticks[$]={},idle_ticks[$]={});
   uart_chk_pkg::format_t default_fmt;
   longint unsigned queued_cycle;
   free_slots=0; status=1;
   if(!auto_tx || rst_n!==1 || !outgoing.size()) return;
   free_slots=auto_capacity-auto_words.size();
   if((formats.size() && formats.size()!=outgoing.size()) ||
-     (release_ticks.size() && release_ticks.size()!=outgoing.size())) return;
+     (release_ticks.size() && release_ticks.size()!=outgoing.size()) ||
+     (break_ticks.size() && break_ticks.size()!=outgoing.size()) ||
+     (idle_ticks.size() && idle_ticks.size()!=outgoing.size())) return;
   foreach(release_ticks[i]) if($isunknown(release_ticks[i])) return;
+  foreach(break_ticks[i]) if($isunknown(break_ticks[i])) return;
+  foreach(idle_ticks[i]) if($isunknown(idle_ticks[i])) return;
   default_fmt='{auto_ticks,auto_bits,auto_parity,auto_stops};
   foreach(outgoing[i]) begin
     uart_chk_pkg::format_t fmt;
@@ -575,6 +585,8 @@ task automatic enqueue_auto_flow(input logic [31:0] outgoing[$],
     entry.format=formats.size()?formats[i]:default_fmt;
     entry.queued_cycle=queued_cycle;
     entry.release_ticks=release_ticks.size()?release_ticks[i]:0;
+    entry.break_ticks=break_ticks.size()?break_ticks[i]:0;
+    entry.idle_ticks=idle_ticks.size()?idle_ticks[i]:0;
     auto_words.push_back(entry);
   end
   free_slots-=outgoing.size(); status=0;

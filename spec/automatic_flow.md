@@ -61,3 +61,7 @@ See [Queue per character UART formats with automatic flow control](auto_flow_for
 ## Automatic payload release
 
 See [Schedule UART payload release under automatic flow control](auto_release.md). Runtime qualification remains NOT_RUN.
+
+## BREAK and idle timing in automatic flow mode
+
+See [UART BREAK and idle timing in automatic flow mode](auto_flow_break.md). Runtime qualification remains NOT_RUN.

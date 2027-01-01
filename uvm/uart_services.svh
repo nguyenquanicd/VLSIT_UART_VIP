@@ -608,7 +608,7 @@ class uart_enqueue_auto_flow_cmd extends uart_service_item;
   virtual function bit accepts_auto_flow(); return 1; endfunction
   `uvm_object_utils(uart_enqueue_auto_flow_cmd)
   uart_chk_pkg::format_t p_formats[$];
-  int unsigned p_release_ticks[$];
+  int unsigned p_release_ticks[$],p_break_ticks[$],p_idle_ticks[$];
   logic [31:0] p_outgoing[$]; // input
   int unsigned p_free_slots; // output
   int unsigned p_status; // output
@@ -622,13 +622,16 @@ class uart_enqueue_auto_flow_cmd extends uart_service_item;
     p_outgoing=src.p_outgoing;
     p_formats=src.p_formats;
     p_release_ticks=src.p_release_ticks;
+    p_break_ticks=src.p_break_ticks;
+    p_idle_ticks=src.p_idle_ticks;
     p_free_slots=src.p_free_slots;
     p_status=src.p_status;
   endfunction
   virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
     uart_enqueue_auto_flow_cmd other;
     if(!$cast(other,rhs) || other==null) return 0;
-    if(p_formats!==other.p_formats || p_release_ticks!==other.p_release_ticks) return 0;
+    if(p_formats!==other.p_formats || p_release_ticks!==other.p_release_ticks ||
+       p_break_ticks!==other.p_break_ticks || p_idle_ticks!==other.p_idle_ticks) return 0;
     if(p_outgoing!==other.p_outgoing) return 0;
     if(p_free_slots!==other.p_free_slots) return 0;
     if(p_status!==other.p_status) return 0;
@@ -637,7 +640,7 @@ class uart_enqueue_auto_flow_cmd extends uart_service_item;
   virtual task execute(virtual uart_if bus);
     bus.enqueue_auto_flow(p_outgoing,
       p_free_slots,
-      p_status,p_formats,p_release_ticks);
+      p_status,p_formats,p_release_ticks,p_break_ticks,p_idle_ticks);
     status=p_status;
   endtask
 endclass

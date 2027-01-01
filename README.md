@@ -123,3 +123,7 @@ See [Reuse continuous UART reception during hardware flow duplex](spec/hardware_
 ## Multidrop continuous capture
 
 See [Filter nine bit multidrop addresses during continuous UART capture](spec/multidrop_capture.md). Runtime qualification remains NOT_RUN.
+
+## BREAK and idle timing in automatic flow mode
+
+See [UART BREAK and idle timing in automatic flow mode](spec/auto_flow_break.md). Runtime qualification remains NOT_RUN.

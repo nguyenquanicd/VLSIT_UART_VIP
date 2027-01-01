@@ -54,3 +54,7 @@ See [timed character streams](character_stream.md) for BREAK training, independe
 ## Duplex formats
 
 See [Schedule UART character formats independently in both directions](duplex_formats.md). Runtime qualification remains NOT_RUN.
+
+## BREAK and idle timing in automatic flow mode
+
+See [UART BREAK and idle timing in automatic flow mode](auto_flow_break.md). Runtime qualification remains NOT_RUN.
