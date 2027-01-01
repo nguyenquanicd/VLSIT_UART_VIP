@@ -5,6 +5,9 @@ interface uart_if(input logic clk, rst_n);
   logic tx;
   wire rx,cts_n;
   logic rts_n=1;
+  bit rs485_enable;
+  logic rs485_de=0;
+  int unsigned rs485_lead_ticks=0,rs485_guard_ticks=0;
   bit xon_capturing,auto_tx;
   modport flow_peer(input tx,rts_n,output rx,cts_n);
   modport peer(input tx, output rx);
@@ -12,7 +15,8 @@ interface uart_if(input logic clk, rst_n);
   task automatic sample_edge(); @(posedge clk); endtask
 
   task automatic idle();
-    if(!auto_tx) tx=1; if(!xon_capturing) rts_n=1;
+    if(!auto_tx) begin tx=1; rs485_de=0; end
+    if(!xon_capturing) rts_n=1;
   endtask
   task automatic transfer(
     input bit [7:0] data,

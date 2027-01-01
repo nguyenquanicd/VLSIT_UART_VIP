@@ -675,6 +675,10 @@ task automatic character_stream(input logic [31:0] outgoing[$],
               cts_waits.push_back(waited);
               if(use_cts && cts_n!==0) begin tx_status=3; break; end
               if(honor_pause && xon_paused) begin tx_status=5; break; end
+              if(rs485_enable) begin
+                rs485_de=1;
+                repeat(rs485_lead_ticks) tick();
+              end
               if(break_ticks.size() && break_ticks[i]) begin
                 tx=0; repeat(break_ticks[i]) tick();
                 tx=1; repeat(periods[i]) tick();
@@ -697,6 +701,10 @@ task automatic character_stream(input logic [31:0] outgoing[$],
               if(stop_halves[i]==3) begin tx=!flags[3]; repeat(periods[i]/2) tick(); end
               sent++;
               if(!tx) begin tx=1; repeat(periods[i]) tick(); end
+              if(rs485_de) begin
+                repeat(rs485_guard_ticks) tick();
+                rs485_de=0;
+              end
               if(idle_ticks.size()) repeat(idle_ticks[i]) tick();
             end
             tx=1;

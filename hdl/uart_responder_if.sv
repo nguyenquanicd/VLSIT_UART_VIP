@@ -58,6 +58,10 @@ interface uart_responder_if  (
   endtask
 
   bit flow_control,autobaud,mirror_enable;
+  bit rs485_enable;
+  logic rs485_de=0;
+  wire rs485_peer_de;
+  time rs485_lead=0,rs485_guard=0;
   bit software_flow,remote_paused,local_pause,announced_pause;
   byte unsigned xon=8'h11,xoff=8'h13;
   int unsigned xon_sent,xoff_sent,xon_seen,xoff_seen;
@@ -135,7 +139,7 @@ interface uart_responder_if  (
   endfunction
 
   task automatic idle();
-    rx=1; rts_n=1; stuck_low=0; addressed=0;
+    rx=1; rts_n=1; rs485_de=0; stuck_low=0; addressed=0;
     rx_fifo.delete(); remote_paused=0; local_pause=0; announced_pause=0;
   endtask
 
@@ -169,6 +173,27 @@ interface uart_responder_if  (
             (last_nonlow_ns<=started || last_nonlow_ns-started+0.0005>=threshold);
   endtask
 
+  task automatic rs485_begin();
+    if(!rs485_enable) return;
+    wait(rs485_peer_de!==1'b1);
+    rs485_de=1;
+    if(rs485_lead) #(rs485_lead);
+  endtask
+
+  task automatic rs485_end();
+    if(!rs485_de) return;
+    if(rs485_guard) #(rs485_guard);
+    rs485_de=0;
+  endtask
+
+  task automatic send_break(input int unsigned count);
+    realtime unit_ns;
+    unit_ns=tx_period_ns>0?tx_period_ns:period_ns;
+    rs485_begin();
+    rx=0; #(count*unit_ns); rx=1; #(unit_ns);
+    rs485_end();
+  endtask
+
   task automatic send_character(input logic [31:0] value,
       input logic [31:0] faults=0,flip_data=0,
       input uart_chk_pkg::format_t fmt='0);
@@ -186,6 +211,7 @@ interface uart_responder_if  (
       stop_count=fmt.halves/2; half=fmt.halves[0];
     end
     if(width<1 || width>32) $fatal(1,"UART width");
+    rs485_begin();
     rx=0; #(delay_ns); check_bit=0;
     for(int j=0;j<width;j++) begin
       rx=value[j]^flip_data[j];
@@ -204,6 +230,7 @@ interface uart_responder_if  (
     rx=1;
     // Preserve a distinct falling start edge after a forced final low.
     if(half?faults[3]:(stop_count==1?faults[1]:faults[2])) #(delay_ns);
+    rs485_end();
   end
   endtask
 
@@ -269,9 +296,8 @@ interface uart_responder_if  (
         announced_pause=pause_now;
         if(pause_now) xoff_sent++; else xon_sent++;
       end else if(break_due) begin
-        realtime unit_ns;
-        unit_ns=tx_period_ns>0?tx_period_ns:period_ns;
-        rx=0; #(r.count*unit_ns); rx=1; #(unit_ns); break_due=0;
+        send_break(r.count);
+        break_due=0;
       end else begin
         send_payload(r,index); index++;
       end
@@ -521,11 +547,7 @@ interface uart_responder_if  (
       else forever begin
         packet r;
         replies.get(r); repeat(r.delay_cycles) @(posedge clk);
-        if(r.meta[31] && r.count) begin
-          realtime unit_ns;
-          unit_ns=tx_period_ns>0?tx_period_ns:period_ns;
-          rx=0; #(r.count*unit_ns); rx=1; #(unit_ns);
-        end
+        if(r.meta[31] && r.count) send_break(r.count);
         foreach(r.data[i]) begin
           if(flow_control && cts_n!==0) begin
             if(cts_timeout_ns>0) begin

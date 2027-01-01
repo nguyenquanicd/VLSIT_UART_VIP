@@ -2,6 +2,8 @@
 
 Use uart_if.character_stream or uart_character_stream_seq. A single driver grant covers all TX characters and the optional concurrent RX window. Configure a reference clock, idle input levels and a driver watchdog long enough for both directions.
 
+Enable [RS-485 direction timing](rs485_direction.md) on the interface to drive a shared half-duplex link.
+
 ## BREAK and retraining example
 
 With a 125 ns reference period the example uses 1000 ns bits and starts with a 14-bit BREAK. With the [example responder](break_faults.md), the first 55h trains the receiver after release. The second 55h requests a keyed response. The last character has inverted parity. The RX window starts before transmission and retains error flags from the responder's three fault-injected words.

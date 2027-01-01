@@ -1,5 +1,7 @@
 # Unreleased
 
+Added configurable RS-485 driver-enable lead and guard timing for controller character streams and responder output.
+
 Initial unverified initiator and pin monitor preview.
 
 ## Unreleased block API
