@@ -26,7 +26,8 @@ task automatic transfer_block(
   inout logic [31:0] words[$],
   input logic [31:0] masks[$],
   output logic [31:0] responses[$],
-  output int unsigned status
+  output int unsigned status,
+  input int unsigned extra_stop_ticks=0,prefix_break_ticks=0
 );
   status=0; responses.delete();
   begin : execute_block
@@ -34,7 +35,13 @@ task automatic transfer_block(
   logic [31:0] errors;
   if(receive_en && majority_rx && divisor<8) begin status=1; return; end
   if(bits_per_word<5 || bits_per_word>9 || divisor<2 || parity>4 || !(stops inside {1,2})) begin status=1; return; end
-  if(break_bits && !receive_en) begin tx=0; repeat(break_bits) repeat(divisor) tick(); tx=1; repeat(divisor) tick(); end
+  if((break_bits || prefix_break_ticks) && !receive_en) begin
+    rs485_begin();
+    tx=0;
+    repeat(break_bits) repeat(divisor) tick();
+    repeat(prefix_break_ticks) tick();
+    tx=1; repeat(divisor) tick();
+  end
   foreach(words[i]) begin
     p=0; errors=0;
     if(receive_en) begin
@@ -43,7 +50,10 @@ task automatic transfer_block(
         receive_sample(divisor/2,1,1,observed);
       end while(observed!==0);
       words[i]=0;
-    end else begin tx=0; repeat(divisor) tick(); end
+    end else begin
+      rs485_begin();
+      tx=0; repeat(divisor) tick();
+    end
     for(int j=0;j<bits_per_word;j++) begin
       if(receive_en) begin receive_sample(divisor,0,1,observed); words[i][j]=observed; if($isunknown(observed)) errors[2]=1; end
       else begin tx=words[i][j]; repeat(divisor) tick(); end
@@ -59,9 +69,15 @@ task automatic transfer_block(
       if(receive_en) begin receive_sample(divisor,0,1,observed); if(observed!==1) errors[1]=1; end
       else begin tx=1; repeat(divisor) tick(); end
     end
+    if(!receive_en) begin
+      repeat(extra_stop_ticks) tick();
+      rs485_end();
+    end
     responses.push_back(errors);
     if(errors) status=2;
   end
+  // A BREAK-only block still owns the driver until the mark and guard end.
+  if(!receive_en && !words.size()) rs485_end();
   end
 endtask
 
@@ -194,12 +210,15 @@ endfunction
 
 function automatic void clear_xon_listener();
   if(auto_tx) begin
-    auto_tx=0; auto_epoch++; auto_words.delete(); auto_busy=0; auto_stopped=0; tx=1;
+    auto_tx=0; auto_epoch++; auto_words.delete(); auto_busy=0; auto_stopped=0; tx=1; rs485_de=0;
   end
   xon_capturing=0; xon_sampling=0; xon_paused=0; listen_addressed=0;
   listen_epoch++; xon_fifo.delete(); listen_formats.delete(); xon_losses=0; rts_n=1;
 endfunction
-always @(negedge rst_n) clear_xon_listener();
+always @(negedge rst_n) begin
+  clear_xon_listener();
+  rs485_de=0;
+end
 
 initial forever begin : persistent_receiver
   longint unsigned epoch;
@@ -338,9 +357,8 @@ task automatic flow_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop
         if(cts_n!==0) begin tx_status=3; break; end
         single_word='{outgoing[i]};
         transfer_block(0,tx_ticks,tx_bits,tx_parity,tx_stop_halves/2,0,
-                       single_word,unused,flags,tx_status);
+                       single_word,unused,flags,tx_status,tx_stop_halves==3?tx_ticks/2:0);
         if(tx_status) break;
-        if(tx_stop_halves==3) repeat(tx_ticks/2) tick();
         sent++;
       end
       tx=1;
@@ -441,9 +459,9 @@ task automatic run_xon_window(input bit retain,input int unsigned tx_ticks,tx_bi
           end
           if(status==3) break;
           words='{outgoing[i]};
-          transfer_block(0,tx_ticks,tx_bits,tx_parity,tx_stop_halves/2,0,words,unused,flags,rc);
+          transfer_block(0,tx_ticks,tx_bits,tx_parity,tx_stop_halves/2,0,
+                         words,unused,flags,rc,tx_stop_halves==3?tx_ticks/2:0);
           if(rc) begin status=rc; break; end
-          if(tx_stop_halves==3) repeat(tx_ticks/2) tick();
           sent++;
         end
         waited=0;
@@ -460,7 +478,7 @@ task automatic run_xon_window(input bit retain,input int unsigned tx_ticks,tx_bi
   end join
   if(rst_n!==1) begin status=5; xon_paused=0; end
   else if(xon_capturing && xon_losses && status inside {0,2}) status=6;
-  tx=1; if(!xon_capturing) rts_n=1;
+  tx=1; rs485_de=0; if(!xon_capturing) rts_n=1;
 endtask
 
 task automatic xon_duplex(input int unsigned tx_ticks,tx_bits,tx_parity,tx_stop_halves,
@@ -497,7 +515,7 @@ initial forever begin : automatic_transmitter
       forever begin
         bit control,stop_request;
         uart_chk_pkg::format_t fmt;
-        int unsigned rc;
+        int unsigned rc,break_ticks;
         logic [31:0] words[$],unused[$],flags[$];
         tick();
         if(!auto_tx || epoch!=auto_epoch || rst_n!==1) break;
@@ -508,22 +526,17 @@ initial forever begin : automatic_transmitter
           if(xon_paused || !auto_words.size()) continue;
           if(xon_cycles-auto_words[0].queued_cycle<auto_words[0].release_ticks) continue;
         end
-        auto_busy=1;
+        auto_busy=1; break_ticks=0;
         if(control) begin
           words='{stop_request?listen_xoff:listen_xon};
           fmt='{auto_ticks,auto_bits,auto_parity,auto_stops};
         end else begin
           words='{auto_words[0].value};
           fmt=auto_words[0].format;
-          // Keep the BREAK, mark and training character together.
-          if(auto_words[0].break_ticks) begin
-            tx=0; repeat(auto_words[0].break_ticks) tick();
-            tx=1; repeat(fmt.ticks) tick();
-          end
+          break_ticks=auto_words[0].break_ticks;
         end
         transfer_block(0,fmt.ticks,fmt.width,fmt.parity,fmt.halves/2,0,
-                       words,unused,flags,rc);
-        if(fmt.halves==3) repeat(fmt.ticks/2) tick();
+                       words,unused,flags,rc,fmt.halves==3?fmt.ticks/2:0,break_ticks);
         if(!control) repeat(auto_words[0].idle_ticks) tick();
         if(!auto_tx || epoch!=auto_epoch || rst_n!==1) break;
         if(control) begin
@@ -538,6 +551,7 @@ initial forever begin : automatic_transmitter
     wait(!auto_tx || epoch!=auto_epoch || rst_n!==1);
   join_any
   disable fork;
+  rs485_de=0;
   if(rst_n!==1) tx=1;
 end
 
@@ -613,7 +627,7 @@ task automatic drain_auto_flow(input int unsigned wait_budget,input bit stop_aft
   if(busy || queued || auto_stopped!=rts_n || (stop_after && auto_stopped)) begin
     status=3; return;
   end
-  if(stop_after) begin auto_tx=0; auto_epoch++; tx=1; end
+  if(stop_after) begin auto_tx=0; auto_epoch++; tx=1; rs485_de=0; end
   status=0;
 endtask
 
@@ -675,10 +689,7 @@ task automatic character_stream(input logic [31:0] outgoing[$],
               cts_waits.push_back(waited);
               if(use_cts && cts_n!==0) begin tx_status=3; break; end
               if(honor_pause && xon_paused) begin tx_status=5; break; end
-              if(rs485_enable) begin
-                rs485_de=1;
-                repeat(rs485_lead_ticks) tick();
-              end
+              rs485_begin();
               if(break_ticks.size() && break_ticks[i]) begin
                 tx=0; repeat(break_ticks[i]) tick();
                 tx=1; repeat(periods[i]) tick();
@@ -701,10 +712,7 @@ task automatic character_stream(input logic [31:0] outgoing[$],
               if(stop_halves[i]==3) begin tx=!flags[3]; repeat(periods[i]/2) tick(); end
               sent++;
               if(!tx) begin tx=1; repeat(periods[i]) tick(); end
-              if(rs485_de) begin
-                repeat(rs485_guard_ticks) tick();
-                rs485_de=0;
-              end
+              rs485_end();
               if(idle_ticks.size()) repeat(idle_ticks[i]) tick();
             end
             tx=1;

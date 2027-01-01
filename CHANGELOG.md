@@ -1,6 +1,6 @@
 # Unreleased
 
-Added configurable RS-485 driver-enable lead and guard timing for controller character streams and responder output.
+Added configurable RS-485 driver-enable lead and guard timing for controller and responder output, including legacy transfers, character streams, flow control and automatic TX.
 
 Initial unverified initiator and pin monitor preview.
 

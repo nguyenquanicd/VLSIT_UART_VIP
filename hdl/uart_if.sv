@@ -14,6 +14,18 @@ interface uart_if(input logic clk, rst_n);
   task automatic tick(); @(negedge clk); endtask
   task automatic sample_edge(); @(posedge clk); endtask
 
+  task automatic rs485_begin();
+    if(!rs485_enable || rs485_de || rst_n!==1) return;
+    rs485_de=1;
+    repeat(rs485_lead_ticks) tick();
+  endtask
+
+  task automatic rs485_end();
+    if(!rs485_de) return;
+    repeat(rs485_guard_ticks) tick();
+    rs485_de=0;
+  endtask
+
   task automatic idle();
     if(!auto_tx) begin tx=1; rs485_de=0; end
     if(!xon_capturing) rts_n=1;
@@ -28,10 +40,12 @@ interface uart_if(input logic clk, rst_n);
     int n;
     result='0;
     n=divisor==0?16:int'(divisor);
+    rs485_begin();
     tx=0; repeat(n) tick();
     for(int i=0;i<8;i++) begin tx=data[i]; repeat(n) tick(); end
     if(parity_en) begin tx=(^data)^odd; repeat(n) tick(); end
     tx=1; repeat(two_stop?2*n:n) tick();
+    rs485_end();
   endtask
   clocking mon @(posedge clk);
     default input #1step;
