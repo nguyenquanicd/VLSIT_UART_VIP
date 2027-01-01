@@ -38,6 +38,14 @@ Start with RX idle high and reset released. Each command below also has a direct
 * uart_read_xon_capture_seq waits up to wait_budget reference ticks for minimum records. Use zero minimum to poll. Keep minimum at or below high_mark so RTS cannot prevent reaching it. Set maximum to zero to drain all available records or choose a batch size at least equal to minimum. A timed-out read returns available records. Inspect p_values, p_flags and p_stamps in parallel. Flags bits 0, 1 and 2 indicate parity, framing and unknown data errors. Bit 8 marks a valid control. Stamps count completed positive clock edges before the final sample. p_paused is the current state, which may be newer than a partial batch.
 * uart_stop_xon_capture_seq normally refuses to stop with a low or unknown RX, an incomplete character, unread data or unreported loss. Set p_discard to force release and clear state. Reset also stops reception, discards history, clears pause and deasserts RTS. Capture does not delay the end of a UVM phase.
 
+## Idle line events
+
+Set `p_detect_idle=1` on `uart_start_xon_capture_seq`, or set the trailing `detect_idle` argument on `start_xon_capture`. After a valid received character, the listener reports one idle event if RX stays sampled high through the remaining stop interval and for one full character time. It uses the last character's actual divisor, width, parity and stop format, including formats from the receive schedule. A low or unknown sample cancels the pending event. Initial line idle does not report an event, and a continuing gap reports only once.
+
+Call `vif.get_xon_idle(count, stamp)` to read the number reported since the listener started and the reference-clock timestamp of the most recent event. This query does not drain the receive FIFO. History overflow, address filtering and XON/XOFF classification do not suppress line idle events. Starting, stopping or resetting the listener clears the count and last timestamp.
+
+[STM32G0 HAL receive-to-idle semantics](https://www.st.com/resource/en/user_manual/um2319-description-of-stm32g0-hal-and-lowlayer-drivers-stmicroelectronics.pdf#page=868)
+
 ## Backpressure and loss
 
 RTS deasserts at the high mark and asserts again at or below the low mark. Leave margin for in-flight data. By default watermarks drive RTS only. Enable start_auto_flow to send control characters automatically or send them explicitly in manual mode. A full FIFO retains the earliest records and drops new entries. Valid controls still update pause state when dropped. p_lost reports the number dropped since the last readback and clears that count. Allow enough FIFO space for controls as well as ordinary data. When the peer respects RTS, allow room for XON during long sends or use the duplex consumer.

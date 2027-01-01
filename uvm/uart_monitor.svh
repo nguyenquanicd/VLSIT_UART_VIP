@@ -108,10 +108,17 @@ class uart_transfer extends uvm_sequence_item;
   endfunction
 endclass
 
+typedef struct packed {
+  bit receive;
+  longint unsigned cycle;
+  time stamp;
+} uart_idle_event_t;
+
 class uart_monitor extends uvm_monitor;
   `uvm_component_utils(uart_monitor)
   uart_cfg cfg;
   uvm_analysis_port #(uart_sample) samples;
+  uvm_analysis_port #(uart_idle_event_t) idle_events;
   typedef uart_transfer transfer_t;
   uvm_analysis_port #(transfer_t) transfers,internal_ap;
   uvm_analysis_port #(int unsigned) outstanding_ap;
@@ -166,6 +173,7 @@ class uart_monitor extends uvm_monitor;
     super.new(name,parent); transfers=new("transfers",this);
     internal_ap=new("internal_ap",this);
     outstanding_ap=new("outstanding_ap",this); samples=new("samples",this);
+    idle_events=new("idle_events",this);
   endfunction
   task run_phase(uvm_phase phase);
     uart_sample pkt;
@@ -199,7 +207,7 @@ class uart_monitor extends uvm_monitor;
 
   transfer_t chars[2];
   logic previous[2],older[2];
-  longint unsigned noisy_samples[2];
+  longint unsigned noisy_samples[2],idle_remaining[2];
   int position[2],delay_ticks[2];
   bit continuous_low[2],scheduled[2];
   function void timed_out(transfer_t item);
@@ -216,17 +224,30 @@ class uart_monitor extends uvm_monitor;
     end
   endfunction
   function void flush_decoder();
-    foreach(chars[i]) begin chars[i]=null; previous[i]=1; end
+    foreach(chars[i]) begin chars[i]=null; previous[i]=1; idle_remaining[i]=0; end
   endfunction
 
   function void sample_line(int n,logic level,permission_n);
     int width,parity_count;
     logic expected,old,early;
+    bit pin_high;
     bit voting;
     voting=n?cfg.majority_rx:cfg.majority_tx;
+    pin_high=level===1;
     early=older[n]; old=previous[n]; older[n]=old; previous[n]=level;
     if(chars[n]==null) begin
       bit rx_override;
+      if(idle_remaining[n]) begin
+        if(!pin_high) idle_remaining[n]=0;
+        else begin
+          idle_remaining[n]--;
+          if(!idle_remaining[n] && cfg.en_monitor_ap) begin
+            uart_idle_event_t event_data;
+            event_data='{receive:(n==1),cycle:cycle_count,stamp:$time};
+            idle_events.write(event_data);
+          end
+        end
+      end
       if(old!==1 || level!==0) return;
       rx_override=n && cfg.separate_rx_format;
       chars[n]=begin_transfer("character"); chars[n].receive=n;
@@ -282,6 +303,11 @@ class uart_monitor extends uvm_monitor;
         delay_ticks[n]=chars[n].ticks_per_bit/2+chars[n].ticks_per_bit/4;
       else if(position[n]+1==width+parity_count+chars[n].stop_count+chars[n].half_stop) begin
         chars[n].break_seen=continuous_low[n];
+        if(cfg.monitor_idle && pin_high && !chars[n].malformed &&
+           !chars[n].framing_error && !chars[n].parity_error)
+          idle_remaining[n]=uart_chk_pkg::idle_wait_ticks(
+            chars[n].ticks_per_bit,width,chars[n].parity_mode,chars[n].stop_count,
+            chars[n].half_stop,voting);
         publish(chars[n]); chars[n]=null;
       end
     end

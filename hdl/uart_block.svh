@@ -117,6 +117,7 @@ task automatic capture_flow_formatted(input int unsigned rx_ticks,rx_bits,rx_par
   waited=0; low_samples=0; started=0; sampling=0;
   while(waited<start_budget) begin
     sample_edge(); waited++;
+    if(use_schedule) observe_xon_idle(rx);
     if(rx===1) need_idle=0;
     if(!sampling && !need_idle && rx===0) begin
       scheduled=use_schedule && listen_formats.size()!=0;
@@ -199,7 +200,26 @@ uart_chk_pkg::address_filter_t listen_address_filter;
 bit listen_addressed;
 longint unsigned xon_filtered=0;
 longint unsigned listen_epoch,xon_losses;
+bit listen_detect_idle;
+longint unsigned xon_idle_remaining,xon_idle_count,xon_idle_stamp;
 longint unsigned xon_cycles=0;
+
+function automatic void observe_xon_idle(input logic level);
+  if(!xon_idle_remaining) return;
+  if(level!==1) xon_idle_remaining=0;
+  else begin
+    xon_idle_remaining--;
+    if(!xon_idle_remaining) begin
+      xon_idle_count++;
+      xon_idle_stamp=xon_cycles;
+    end
+  end
+endfunction
+
+function automatic void get_xon_idle(output longint unsigned count,stamp);
+  count=xon_idle_count;
+  stamp=xon_idle_stamp;
+endfunction
 always @(posedge clk) xon_cycles<=xon_cycles+1;
 
 function automatic void update_xon_rts();
@@ -213,6 +233,7 @@ function automatic void clear_xon_listener();
     auto_tx=0; auto_epoch++; auto_words.delete(); auto_busy=0; auto_stopped=0; tx=1; rs485_de=0;
   end
   xon_capturing=0; xon_sampling=0; xon_paused=0; listen_addressed=0;
+  listen_detect_idle=0; xon_idle_remaining=0; xon_idle_count=0; xon_idle_stamp=0;
   listen_epoch++; xon_fifo.delete(); listen_formats.delete(); xon_losses=0; rts_n=1;
 endfunction
 always @(negedge rst_n) begin
@@ -235,6 +256,10 @@ initial forever begin : persistent_receiver
         if(epoch!=listen_epoch || rst_n!==1) break;
         if(!started) continue;
         rec.stamp=xon_cycles;
+        if(listen_detect_idle && !rec.errors && rx===1)
+          xon_idle_remaining=uart_chk_pkg::idle_wait_ticks(
+            rec.format.ticks,rec.format.width,rec.format.parity,rec.format.halves/2,
+            rec.format.halves[0],majority_rx);
         rec.control_word=!rec.errors && (rec.value==listen_xon || rec.value==listen_xoff);
         // Flow state advances even if no more history fits.
         if(rec.control_word) xon_paused=rec.value==listen_xoff;
@@ -262,7 +287,7 @@ end
 task automatic start_xon_capture(input int unsigned rx_ticks,rx_bits,rx_parity,rx_stop_halves,
     input byte unsigned xon,xoff,input int unsigned depth,high_mark,low_mark,
     output int unsigned status,input uart_chk_pkg::format_t formats[$]={},
-    input uart_chk_pkg::address_filter_t address_filter='0);
+    input uart_chk_pkg::address_filter_t address_filter='0,input bit detect_idle=0);
   status=1;
   if(xon_capturing || rst_n!==1 || rx!==1 || !depth || !high_mark ||
      high_mark>depth || low_mark>=high_mark || xon==xoff || (xon>>rx_bits) ||
@@ -275,6 +300,7 @@ task automatic start_xon_capture(input int unsigned rx_ticks,rx_bits,rx_parity,r
        (address_filter.enable && formats[i].width!=9)) return;
   end
   listen_address_filter=address_filter; listen_addressed=0; xon_filtered=0;
+  listen_detect_idle=detect_idle; xon_idle_remaining=0; xon_idle_count=0; xon_idle_stamp=0;
   listen_formats=formats;
   listen_ticks=rx_ticks; listen_bits=rx_bits; listen_parity=rx_parity;
   listen_stops=rx_stop_halves; listen_xon=xon; listen_xoff=xoff;

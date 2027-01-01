@@ -47,6 +47,10 @@ See [RTS/CTS duplex transfers, FIFO watermarks and fractional stop monitoring](f
 
 See [XON and XOFF](software_flow.md) for uart_xon_duplex_seq, FIFO-driven controls, CTS interaction and monitor annotations.
 
+## Passive idle line events
+
+Set `cfg.monitor_idle=1` before build and subscribe to `agent.monitor.idle_events` with `uart_idle_event_t`. The record contains `receive` (RX when set, TX otherwise), the reference sample `cycle`, and the simulation `stamp`. Each direction detects idle using the format of its last valid decoded character, including independently scheduled formats. The event is published after the stop tail and one full character time of sampled high. Any sampled low or unknown level cancels the pending event. Reset cancels pending events in both directions. Idle events use a separate analysis port and honor `en_monitor_ap`.
+
 ## UART sampling
 
 See [three-sample reception](sampling.md) for clocked and real-time voting, error handling and disagreement counters.

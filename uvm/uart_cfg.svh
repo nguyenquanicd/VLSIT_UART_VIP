@@ -6,6 +6,7 @@ class uart_cfg extends uvm_object;
 
   bit separate_rx_format=0;
   bit monitor_xon,majority_tx,majority_rx;
+  bit monitor_idle;
   byte unsigned xon=8'h11,xoff=8'h13;
   bit monitor_half_stop,rx_half_stop;
   int unsigned rx_divisor=16,rx_bits=8,rx_parity=0,rx_stops=1;
@@ -21,6 +22,9 @@ class uart_cfg extends uvm_object;
     return 1;
   endfunction
   virtual function void validate();
+    if(monitor_idle && (monitor_divisor>32'h7fffffff ||
+       (separate_rx_format && rx_divisor>32'h7fffffff)))
+      `uvm_fatal("UART_IDLE_CFG","Idle monitoring requires a signed-range divisor")
     if((majority_tx && monitor_divisor<8) ||
        (majority_rx && (separate_rx_format?rx_divisor:monitor_divisor)<8))
       `uvm_fatal("UART_SAMPLE","Voting requires at least eight reference ticks per bit")
